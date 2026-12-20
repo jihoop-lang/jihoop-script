@@ -1,5 +1,5 @@
-import "../bytes.jhp" { equal, length }
-import "../arena.jhp" { Arena, alloc, join }
+import "@std/bytes.jhp" { equal, length }
+import "@std/arena.jhp" { Arena, alloc, join }
 
 // Private wire format shared by the Script compiler and its runtime.
 // Each instruction is two little-endian words: line:32, column:24, op:8

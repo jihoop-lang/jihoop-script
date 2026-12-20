@@ -1,0 +1,54 @@
+#!/bin/sh
+# Produce the website and complete standalone installations from the same tree.
+set -eu
+cd "$(dirname "$0")/.."
+export LC_ALL=C
+umask 022
+./dev dist
+package=compiler
+. ./scripts/toolchain
+base=out/script-site
+mkdir -p "$base"
+work=$(mktemp -d "$base/build.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+dest="$work/dist"
+mkdir -p "$dest/downloads"
+version=$(out/jihoop-script --version | cut -d' ' -f2)
+if [ -n "${FOLIO_DIR:-}" ]; then
+    folio=$FOLIO_DIR
+else
+    (cd site/builder && "$compiler" fetch)
+    rev=$(awk -F'"' '/^pin "folio" / {print $(NF-1)}' site/builder/jihoop.lock)
+    folio=site/builder/.jihoop/deps/$rev
+fi
+"$compiler" build --offline -O3 "$folio/src/main.jhp" -o "$work/folio"
+cp out/jihoop-script.wasm "$dest/jihoop.wasm"
+chmod 644 "$dest/jihoop.wasm"
+for arch in x86_64 aarch64 wasm32; do
+    host=$arch-linux
+    if [ "$arch" = wasm32 ]; then host=wasm32-wasi; fi
+    name="jihoop-script-v$version-$host"
+    root="$work/$name"
+    mkdir -p "$root/bin"
+    cp -R out/lib docs LICENSE "$root/"
+    if [ "$arch" = wasm32 ]; then
+        cp "$dest/jihoop.wasm" "$root/bin/jihoop-script.wasm"
+    else
+        cp "out/bin/jihoop-script-$arch" "$root/bin/jihoop-script"
+    fi
+    tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+        --mode='u=rwX,go=rX' --format=gnu -cf "$work/bundle.tar" -C "$work" "$name"
+    gzip -n -9 -c "$work/bundle.tar" > "$dest/downloads/$name.tar.gz"
+done
+(cd "$dest/downloads" && sha256sum *.tar.gz > SHA256SUMS)
+cp LICENSE "$dest/LICENSE.txt"
+out/jihoop-script site/assets.jhps "$dest" "$version"
+"$work/folio" build site/folio.toml --runtime "$folio/runtime" --out "$dest" --release "$version"
+out/jihoop-script site/worker.jhps "$dest"
+chmod 644 "$dest/worker.js" "$dest/install.sh" "$dest/"*.json
+cat site/script.js >> "$dest/folio/jihoop.js"
+node "$folio/runtime/typeset.cjs" "$dest"
+if [ -d "$base/dist" ]; then mv "$base/dist" "$work/previous"; fi
+mv "$dest" "$base/dist"
+echo "Built $base/dist"

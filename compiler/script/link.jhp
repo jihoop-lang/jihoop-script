@@ -32,13 +32,11 @@ fn sc_module(src: *Input, path: *Token, alias: *u8, from: *Package) -> *Module {
 
 // Use a synthetic root in memory. Imports still go through the normal
 // module loader, and save() protects the original script and all inputs.
-fn sc_input(a: *Arena, opt: *Options) -> *Input {
-    let p = opt.script
+fn sc_input(a: *Arena, opt: *Options, p: *Script) -> *Input {
     let src = alloc(a, size_of(Input)) as *Input
     src.mem = a
     src.project = opt.project
     src.target = opt.target
-    src.script = p
     src.root = alloc(a, size_of(Module)) as *Module
     src.root.source = p.source
     src.root.source.scope = src.root
@@ -121,8 +119,7 @@ fn sc_native_bridge(c: *Compiler, p: *Script, b: *Buffer, f: *ScriptNative) {
     else { append_text(b, "))\n}\n") }
 }
 
-fn sc_wrapper(c: *Compiler) {
-    let p = c.src.script
+fn sc_wrapper(c: *Compiler, p: *Script) {
     let b = buffer(c.mem)
     append_text(b, "fn bridge(m: *rt.Machine, id: i64, args: *rt.Value) -> rt.Value {\n")
     var f = p.natives
@@ -172,8 +169,7 @@ fn sc_program(a: *Arena, path: *u8, source: *Source, project: *Project) -> *Scri
     return p
 }
 
-fn sc_run(opt: *Options, argc: i64, argv: **u8) -> i64 {
-    let p = opt.script
+fn sc_run(p: *Script, opt: *Options, argc: i64, argv: **u8) -> i64 {
     let start = opt.first_arg - 1
     return script_vm.run(p.code.data, p.code.len, p.pool.data, p.scope.slots,
                          argc - start, argv + start, sc_no_native)

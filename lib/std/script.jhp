@@ -1,9 +1,9 @@
 // Jihoop Script execution engine. The compiler and standalone programs
 // use the same loop. Only the compiler emits instructions.
-import "../libjihoop/platform.jhp" *
-import "arena.jhp" *
-import "bytes.jhp" *
-import "io.jhp" *
+import "@libjihoop/platform.jhp" *
+import "@std/arena.jhp" *
+import "@std/bytes.jhp" *
+import "@std/io.jhp" *
 import "script/ops.jhp" *
 
 pub struct Value {

@@ -1,0 +1,72 @@
+# Jihoop Script
+
+A scripting language for data processing and automation. Run `.jhps` files
+from the first line, try expressions in a REPL, import functions written in
+[jihoop](https://github.com/jihoop-lang/jihoop) or build a standalone executable.
+
+[Playground](https://jihoop-lang.github.io/jihoop-script/#playground) ·
+[English manual](https://jihoop-lang.github.io/jihoop-script/docs/) ·
+[한국어 문서](https://jihoop-lang.github.io/jihoop-script/docs/ko/)
+
+## Install
+
+On Linux x86-64 or AArch64, install the command, runtime, libraries and
+offline manual in `~/.local`. The installer checks the archive's SHA-256
+digest and creates `~/.local/bin/jihoop-script`. It leaves `jihoop` alone.
+
+```sh
+curl -fsSL https://jihoop-lang.github.io/jihoop-script/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+jihoop-script -c 'println(sum(range(10)))'
+jihoop-script doc script
+```
+
+The example prints `45`. Use `jihoop-script repl` to keep variables across
+lines. To choose another prefix, download [install.sh](https://jihoop-lang.github.io/jihoop-script/install.sh)
+and run `sh install.sh --prefix "$HOME/tools"`. The [manual downloads](https://jihoop-lang.github.io/jihoop-script/#install)
+include a WASI Preview 1 build. Keep `bin/`, `lib/` and `docs/` together.
+
+## Try a script
+
+Save the [word counter](examples/script/count.jhps) as `count.jhps`.
+Pass arguments directly after the filename or after `--` with `run`.
+
+```sh
+jihoop-script count.jhps red blue red
+jihoop-script run count.jhps -- red blue red
+jihoop-script build count.jhps -o count
+./count red blue red
+```
+
+See the [CSV report](examples/script/sales.jhps), [request log analysis](examples/script/logs.jhps)
+and [native calls](examples/script/native.jhps). Existing scripts use
+`jihoop-script` in place of `jihoop`, including in `#!/usr/bin/env jihoop-script`.
+
+## Build from source
+
+Use Linux x86-64 or AArch64 with Git, gzip and standard shell utilities.
+The first build fetches the [pinned jihoop sources](compiler/jihoop.lock).
+Set `JIHOOP` to choose an existing compiler. If none is installed, the build
+uses the seed in that checkout. Later builds can use the cached sources offline.
+
+```sh
+./dev
+out/jihoop-script examples/script/pipeline.jhps
+./dev test
+./dev wasm
+```
+
+`./dev test` runs the [CLI and REPL suite](tests/script_suite.jhps) with an
+empty `PATH` and tests package imports against a local Git repository.
+`./dev test --cross` checks Linux and WASI builds with Node and QEMU.
+`./site/build` publishes the same Markdown and examples to a local preview
+directory. See [website tests](site/README.md).
+
+The [front end](compiler/script/) and [virtual machine](lib/std/script.jhp)
+are written in jihoop. This project carries the scripting code split from
+[jihoop](https://github.com/jihoop-lang/jihoop). Earlier commits record the
+original revision in `Source-commit`.
+
+[Apache-2.0](LICENSE). The [Unicode tables](lib/std/script/unicode_data.jhp)
+include the Unicode License v3. Their [generator](scripts/unicode.jhps)
+uses the Unicode 18.0.0 Character Database.

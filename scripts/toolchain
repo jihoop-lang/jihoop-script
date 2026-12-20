@@ -1,0 +1,27 @@
+# Sourced by dev and site/build from the project root. The dependency lock
+# is the source of truth for the compiler revision, including on a fresh host.
+rev=$(awk -F'"' '/^pin "jihoop" / {print $(NF-1)}' "$package/jihoop.lock")
+test "${#rev}" -eq 40
+core="$package/.jihoop/deps/$rev"
+if [ -n "${JIHOOP:-}" ]; then
+    compiler=$(command -v "$JIHOOP") || { echo "Cannot find $JIHOOP" >&2; exit 1; }
+elif command -v jihoop >/dev/null; then
+    compiler=$(command -v jihoop)
+else
+    # No installed compiler yet. Fetch just its locked checkout, then let
+    # jihoop resolve the rest of the graph through the normal package cache.
+    if [ ! -d "$core" ]; then
+        mkdir -p "$package/.jihoop/deps"
+        seed=$(mktemp -d "$package/.jihoop/deps/build.XXXXXXXX")
+        trap 'rm -rf "$seed"' EXIT
+        git init -q "$seed"
+        git -C "$seed" fetch -q --depth=1 https://github.com/jihoop-lang/jihoop.git "$rev"
+        git -C "$seed" checkout -q --detach "$rev"
+        mv -T "$seed" "$core"
+        trap - EXIT
+    fi
+    test "$(cat "$core/.git/HEAD")" = "$rev"
+    compiler="$core/out/jihoop"
+    if [ ! -x "$compiler" ]; then "$core/dev" >&2; fi
+fi
+compiler=$(realpath "$compiler")

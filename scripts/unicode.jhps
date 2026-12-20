@@ -1,5 +1,5 @@
 // Regenerate the checked-in Unicode tables with Jihoop Script.
-// out/jihoop scripts/unicode.jhps /usr/share/unicode/ucd /usr/share/licenses/unicode-ucd/license.txt
+// out/jihoop-script scripts/unicode.jhps /usr/share/unicode/ucd /usr/share/licenses/unicode-ucd/license.txt
 assert(len(args) == 2, "expected the Unicode 18.0.0 UCD directory and its license file")
 let ucd, license_file = args
 let version = "18.0.0"

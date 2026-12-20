@@ -1,0 +1,127 @@
+// Browser smoke test against a local preview or the published Pages site.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+
+const { chromium } = createRequire(import.meta.url)('playwright-core')
+
+const base = process.env.BASE || 'http://127.0.0.1:4178/'
+const browser = await chromium.launch(process.env.CHROME ? {executablePath: process.env.CHROME} : {channel: 'chrome'})
+const errors = []
+try {
+  const p = await browser.newPage({
+    locale: 'en-US', colorScheme: 'light', viewport: {width: 1440, height: 960},
+    permissions: ['clipboard-write', 'clipboard-read']
+  })
+  p.setDefaultTimeout(30000)
+  const find = sel => p.locator(sel)
+  const requests = []
+  p.on('pageerror', e => errors.push(e.message))
+  p.on('response', r => { if (r.status() >= 400) errors.push(r.url() + ' ' + r.status()) })
+  p.on('request', r => requests.push(r.url()))
+  async function visit(path) {
+    const r = await p.goto(base + path)
+    if (r) assert.equal(r.status(), 200, path)
+    await p.evaluate(() => document.fonts.ready)
+    assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), path)
+  }
+  async function activate(block, result = 'success') {
+    await block.locator('.folio-go').click()
+    const el = block.locator('.folio-output[aria-busy="false"]')
+    await el.waitFor({state: 'visible'})
+    const out = await el.innerText()
+    assert.equal(await el.getAttribute('data-state'), result, out)
+    return out
+  }
+
+  await visit('?example=script/pipeline.jhps#playground')
+  await p.waitForFunction(() => document.querySelector('#status')?.textContent === 'exit 0')
+  assert.equal(await find('#filename').innerText(), 'pipeline.jhps')
+  assert.equal(await find('#output').textContent(), '20\n')
+  await find('#editor').fill('fn 두배(값if) { 값if * 2 }\nlet let한글 = 두배(21)\nprintln("Hello, {let한글}!")')
+  await find('#run').click()
+  await p.waitForFunction(() => document.querySelector('#output').textContent.trim() === 'Hello, 42!')
+  assert.deepEqual(await find('#colors .kw').allTextContents(), ['fn', 'let'])
+  assert.deepEqual(await find('#colors .fn').allTextContents(), ['두배', '두배', 'println'])
+  await find('#examples [data-file="script/averages.jhps"]').click()
+  await p.waitForFunction(() => document.querySelector('#output').textContent.includes('19.75'))
+  assert.deepEqual(JSON.parse(await find('#output').textContent()), {서울: 19.75, 부산: 21.75, 제주: null})
+  await find('#examples [data-file="script/sales.jhps"]').click()
+  await p.waitForFunction(() => document.querySelector('#output').textContent.includes('12,900원'))
+  assert((await find('#colors .str').allTextContents()).some(s => s.includes('연필,3,800')))
+  assert.equal(await find('#output').textContent(), '노트, A5  10,500원\n연필  2,400원\n합계  12,900원\n')
+  const argv = find('#script-args')
+  const stdin = find('#script-stdin')
+  await find('#script-inputs summary').click()
+  await argv.fill('--top 1 --json -')
+  await stdin.fill('product,quantity,price\n봄,2,10\n여름,3,1')
+  await stdin.press('Control+Enter')
+  await p.waitForFunction(() => document.querySelector('#status').textContent === 'exit 0')
+  assert.deepEqual(JSON.parse(await find('#output').textContent()), {products: {봄: 20}, total: 23})
+  await find('#examples [data-file="script/logs.jhps"]').click()
+  await p.waitForFunction(() => document.querySelector('#output').textContent.includes('36.0ms'))
+  assert.equal(await find('#output').textContent(), '/검색  2건  평균 36.0ms\n/  2건  평균 50.0ms\n오류  503 /\n')
+  await find('#examples [data-file="script/sales.jhps"]').click()
+  assert.equal(await argv.inputValue(), '--top 1 --json -')
+  assert.match(await stdin.inputValue(), /봄,2,10/)
+  await find('#restore').click()
+  await p.waitForFunction(() => document.querySelector('#output').textContent.includes('12,900원'))
+  assert.equal(await argv.inputValue(), '')
+  assert.equal(await stdin.inputValue(), '')
+  await find('#more-examples').selectOption('script/count.jhps')
+  await p.waitForFunction(() => document.querySelector('#output').textContent.includes('봄 2'))
+  await argv.fill('"unfinished')
+  await argv.press('Control+Enter')
+  assert.match(await find('#output.error').innerText(), /quotes/)
+  await argv.fill(`"a b" 'a b' a\\ b ""`)
+  await argv.press('Control+Enter')
+  await p.waitForFunction(() => document.querySelector('#status').textContent === 'exit 0')
+  assert.equal(await find('#output').textContent(), 'a b 3\n 1\n')
+  await find('#more-examples').selectOption('script/jsonl.jhps')
+  await p.waitForFunction(() => document.querySelector('#status').textContent === 'exit 0')
+  assert.deepEqual(JSON.parse(await find('#output').textContent()), {total: 42, skipped: 0})
+  await find('#examples [data-file="script/pipeline.jhps"]').click()
+  assert(await find('#script-inputs').isVisible())
+  console.log('Jihoop Script examples, arguments, standard input, draft recovery and reset passed')
+
+  await visit('docs/script/')
+  const scriptBlocks = find('.folio-block[data-lang=jhps]')
+  const answers = JSON.parse(readFileSync(new URL('./script_examples.json', import.meta.url), 'utf8'))
+  assert.equal(await scriptBlocks.count(), answers.length)
+  assert.equal(await activate(scriptBlocks.first()), '20')
+  const words = scriptBlocks.nth(1)
+  assert((await words.locator('.kw').allTextContents()).includes('for'))
+  assert.equal(await activate(words), 'red 2\nblue 1')
+  await words.locator('textarea').fill('try { throw "테스트" } catch e { println(e.message) }')
+  assert.equal(await activate(words), '테스트')
+  assert((await words.locator('.kw').allTextContents()).includes('catch'))
+  await words.locator('textarea').fill('fn rows() { yield from [20, 22] }\nprintln(sum(x for x in rows()))')
+  assert.equal(await activate(words), '42')
+  const highlighted = await words.locator('.kw').allTextContents()
+  for (const token of ['yield', 'from', 'for', 'in']) assert(highlighted.includes(token), token)
+  await visit('docs/ko/script/')
+  assert.equal(await activate(scriptBlocks.nth(2)), answers[2].trim())
+  assert.equal(await activate(scriptBlocks.nth(-2)), '42')
+  assert.equal(await activate(scriptBlocks.last()), '20')
+  console.log('Editable Script lessons, highlighting, sample arguments and module imports passed')
+
+
+  await p.setViewportSize({width: 390, height: 844})
+  await visit('docs/ko/script/')
+  await find('.theme').click()
+  await find('.folio-locale').click()
+  await p.waitForURL('**/docs/script/**')
+  assert.equal(await find('html').getAttribute('data-theme'), 'dark')
+  await visit('?example=script/top.jhps#playground')
+  await p.waitForFunction(() => document.querySelector('#status').textContent === 'exit 0')
+  assert.match(await find('#output').innerText(), /봄 3/)
+  const plain = await browser.newPage({javaScriptEnabled: false, viewport: {width: 375, height: 810}})
+  await plain.goto(base + 'docs/ko/script/')
+  assert.equal(await plain.locator('.language-jhps').count(), answers.length)
+  assert(await plain.locator('.folio-menu nav').isVisible())
+  assert.deepEqual(errors, [])
+  console.log('Static reading, script examples and navigation work without JavaScript')
+} finally {
+  if (errors.length) console.log('Browser errors', errors)
+  await browser.close()
+}

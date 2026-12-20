@@ -3,7 +3,7 @@ import "@std/argparse.jhps" as cli
 import "../scripts/build_tools.jhps" { with_image }
 import "image.jhps" { code_bytes }
 
-let sources = ["examples/result.jhp", "bench/kernels.jhp", "bench/throughput.jhp", "compiler/main.jhp"]
+let sources = ["examples/script/pipeline.jhps", "examples/script/native.jhps", "examples/script/sales.jhps"]
 
 fn executable(path) {
     if path == "" { throw "expected a path" }
@@ -12,9 +12,9 @@ fn executable(path) {
 
 let opts = cli.parse_args([
     cli.positional("previous", convert=executable, help="Older compiler path"),
-    cli.option("current", convert=executable, default="out/jihoop", help="Current compiler path"),
-], prog="jihoop run bench/code_size.jhps --",
-   description="Compare executable code sizes with an older jihoop compiler.")
+    cli.option("current", convert=executable, default="out/jihoop-script", help="Current compiler path"),
+], prog="jihoop-script run bench/code_size.jhps --",
+   description="Compare executable code sizes with an older Jihoop Script compiler.")
 let compilers = [opts.previous, opts.current]
 
 fn compare(dest) {

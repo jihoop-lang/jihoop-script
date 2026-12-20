@@ -1,0 +1,15 @@
+# Jihoop Script documentation
+
+After [installing](https://jihoop-lang.github.io/jihoop-script/#install),
+type `sum(range(10))` in `jihoop-script repl`. In the
+[playground](https://jihoop-lang.github.io/jihoop-script/#playground) you can also
+set arguments and standard input.
+
+## Writing scripts
+
+- [Jihoop Script](script.md) covers syntax, functions, built-ins and native calls.
+- [Modules and runtime](api.md) lists the standard modules, virtual machine and source files.
+
+Run `jihoop-script doc script` for the guide or `jihoop-script search CSV` to
+search offline. For the syntax of `.jhp` files, see the
+[jihoop language guide](https://jihoop-lang.github.io/jihoop/docs/language/).

@@ -232,7 +232,7 @@ assert(try { run([compiler, "-c", "sleep_ms(5000)"], {"timeout_ms": 10}); false 
 expect([compiler, "-c", "println(input())"], stdout="done\n", options={"input": "done", "timeout_ms": 5000})
 
 // A file, an argument, and standard input all compile before execution.
-write_text(script, "#!/usr/bin/env jihoop\nprintln(args)")
+write_text(script, "#!/usr/bin/env jihoop-script\nprintln(args)")
 expect([compiler, script, "one", "--version", "a b"], 0, '["one", "--version", "a b"]\n')
 expect([compiler, "-c", 'println(input(), args[0])', "-x"], 0, "지후 -x\n", "", {"input": "지후\n"})
 expect([compiler, "run", "-c", "println(args)", "--", "-x"], 0, '["-x"]\n')
@@ -489,7 +489,7 @@ let from_std = 'import "@std/statistics.jhps" as stats; println(stats.mean([1, 2
 let build_std = [compiler, "build", "-c", from_std, "-o", output]
 expect(build_std)
 let built_std = read_bytes(output)
-expect(build_std, options={"env": {"JIHOOP_LIB": "{cwd()}/lib/."}})
+expect(build_std, options={"env": {"JIHOOP_LIB": "{cwd()}/out/lib/."}})
 assert(built_std == read_bytes(output) && b"@std/statistics.jhps" in built_std)
 
 let helper = "{root}/helper.jhps"
@@ -564,7 +564,7 @@ expect([compiler, "check", script], 1, "", "cyclic script import")
 // The executable still works after all of its inputs have changed.
 write_text(native, "bad")
 expect([output, "a; b"], 7, "init\n0 42 2 a; b\n", "")
-write_text(script, `#!/usr/bin/env -S jihoop run
+write_text(script, `#!/usr/bin/env -S jihoop-script run
 let path = args[0]
 write_text(path, "after\n")
 println(read_text(path).trim())

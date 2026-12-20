@@ -2,13 +2,15 @@
 
 Jihoop Script는 자동화와 데이터 처리를 위한 동적 타입 언어입니다. `.jhps` 파일을
 첫 줄부터 실행하며 `.jhp` 파일의 공개 함수를 호출할 수 있습니다. 컴파일러와
-런타임 모두 Jihoop으로 작성했습니다. 저장소 최상위 디렉터리에서 `./dev`로
-빌드하면 아래 명령을 사용할 수 있습니다.
+런타임 모두 Jihoop으로 작성했습니다. [설치 안내](https://jihoop-lang.github.io/jihoop-script/#install)를 따라
+`jihoop-script`를 설치하세요. 소스에서 시작한다면 저장소 최상위에서 `./dev`를 실행하고
+`export PATH="$PWD/out:$PATH"`로 명령을 등록하세요. `examples/` 아래의 파일은
+이 저장소에서 찾을 수 있습니다.
 
 웹 안내서에서는 `jhps` 예제를 고치고 Ctrl+Enter나 Cmd+Enter로 실행해 보세요.
 각 예제는 새 작업 공간에서 실행되며 인자로 `red blue red`를 받습니다.
 `scores.jhps`와 `math.jhp`는 원본을 불러옵니다. 인자를 바꾸거나 표준 입력을
-붙여 넣으려면 [플레이그라운드](https://jihoop-lang.github.io/jihoop/?example=script/top.jhps#playground)를
+붙여 넣으려면 [플레이그라운드](https://jihoop-lang.github.io/jihoop-script/?example=script/top.jhps#playground)를
 사용하세요.
 
 ## 스크립트 실행하기
@@ -26,12 +28,12 @@ println(result)  // 20
 ```
 
 ```sh
-out/jihoop check demo.jhps
-out/jihoop run demo.jhps
-out/jihoop repl
+jihoop-script check demo.jhps
+jihoop-script run demo.jhps
+jihoop-script repl
 ```
 
-[플레이그라운드](https://jihoop-lang.github.io/jihoop/?example=script/pipeline.jhps#playground)에서도
+[플레이그라운드](https://jihoop-lang.github.io/jihoop-script/?example=script/pipeline.jhps#playground)에서도
 같은 예제를 실행해 볼 수 있습니다. 리눅스의 대화형 환경인 REPL은 앞서 정의한
 변수와 함수를 기억합니다. `let n = 6`을 입력하고 다음 줄에 `n * 7`을 입력하면
 `42`가 나옵니다. 블록은 여러 줄에 걸쳐 입력할 수 있습니다. `:quit`이나
@@ -53,15 +55,15 @@ REPL은 작업 디렉터리를 기준으로 상대 경로를 해석하고 한 �
 `42`, 두 단어의 빈도를 출력합니다.
 
 ```sh
-out/jihoop -c 'println(sum(range(10)))'
-printf 'println(6 * 7)\n' | out/jihoop -
-out/jihoop examples/script/count.jhps red blue red
+jihoop-script -c 'println(sum(range(10)))'
+printf 'println(6 * 7)\n' | jihoop-script -
+jihoop-script examples/script/count.jhps red blue red
 ```
 
 직접 실행할 때는 프로그램 뒤의 옵션도 모두 `args`에 들어갑니다. 인자 앞의
 `--`는 생략할 수 있습니다. `run`을 명시하면 인자 앞에 `--`를 쓰세요.
-리눅스에서 `jihoop`이 PATH에 있다면 실행 권한을 준 파일 첫 줄에
-`#!/usr/bin/env jihoop`을 쓸 수 있습니다.
+리눅스에서 `jihoop-script`이 PATH에 있다면 실행 권한을 준 파일 첫 줄에
+`#!/usr/bin/env jihoop-script`을 쓸 수 있습니다.
 
 `check`, `run`, `build`는 모두 `-c CODE`와 `-`를 지원합니다. 두 모드에서
 가져올 모듈의 경로는 작업 디렉터리를 기준으로 합니다. `-c`로 실행하면
@@ -85,7 +87,7 @@ for word in counts {
 }
 ```
 
-`out/jihoop run examples/script/count.jhps -- red blue red`를 실행하면 첫 줄에
+`jihoop-script run examples/script/count.jhps -- red blue red`를 실행하면 첫 줄에
 `red 2`, 다음 줄에 `blue 1`이 나옵니다. `args`는 `--` 뒤에 전달한 문자열
 목록입니다. 단독 실행 파일에서는 프로그램 이름 뒤에 전달한 인자들입니다.
 
@@ -135,7 +137,7 @@ println("합계 {합계:,}원")
   포함하지 않습니다. 간격의 기본값은 1이며 음수도 가능합니다. 범위 자체가
   차지하는 공간은 원소 수와 무관합니다. 시작값, 끝값, 간격, 원소 개수가
   각각 부호 있는 64비트 정수 범위에 들면 두 끝값의 차이가 더 커도 됩니다.
-- [Jihoop의 연산자 우선순위](language.md#스칼라와-연산자)를 따릅니다.
+- [Jihoop의 연산자 우선순위](https://jihoop-lang.github.io/jihoop/docs/ko/language/#스칼라와-연산자)를 따릅니다.
   `&&`와 `||`는 왼쪽 값으로 결과가 정해지면 오른쪽을 계산하지 않습니다.
   `==`는 리스트와 딕셔너리의 내용을 비교합니다.
 - `=`로 대입하고 `+=`, `-=`, `*=`, `/=`, `%=`, `**=`, `&=`, `|=`, `^=`,
@@ -302,7 +304,7 @@ UTF-8 문자열의 길이와 인덱스는 유니코드 스칼라 값을 기준�
 키가 같은 원소의 순서는 유지하며 기본값은 오름차순입니다.
 
 ```sh
-printf 'Blue 봄 BLUE\n봄 봄 여름\n' | out/jihoop run examples/script/top.jhps -- 2
+printf 'Blue 봄 BLUE\n봄 봄 여름\n' | jihoop-script run examples/script/top.jhps -- 2
 ```
 
 ## 생성기
@@ -441,7 +443,7 @@ println(json_stringify(means))
 `for`와 `if`를 왼쪽부터 실행하고 조건에 맞는 행에서만 결과 식을 계산합니다.
 반복마다 이름이 새로 만들어집니다. `[x for row in rows for x in row]`로
 중첩된 리스트를 한 단계 펼칠 수 있습니다.
-[플레이그라운드에서 도시별 평균을 계산해 보세요.](https://jihoop-lang.github.io/jihoop/?example=script/averages.jhps#playground)
+[플레이그라운드에서 도시별 평균을 계산해 보세요.](https://jihoop-lang.github.io/jihoop-script/?example=script/averages.jhps#playground)
 
 ## 오류 처리
 
@@ -458,7 +460,7 @@ println(json_stringify(means))
 `eprintln`으로 진단을 표준 오류에 보냅니다. 표준 출력에는 최종 결과만 남습니다.
 
 ```sh
-printf '%s\n' '{"quantity":12}' 'bad' '{"quantity":30}' | out/jihoop run examples/script/jsonl.jhps
+printf '%s\n' '{"quantity":12}' 'bad' '{"quantity":30}' | jihoop-script run examples/script/jsonl.jhps
 ```
 
 ## 파일과 JSON, 프로세스
@@ -532,9 +534,10 @@ println(json_stringify({"total": total}))  // {"total":42}
   않습니다. 리눅스에서는 사용자의 권한으로
   스크립트를 실행하므로 신뢰하는 코드만 실행하세요.
 
-`./dev test --script`로 Python 없이 테스트 자동화를 실행해 볼 수 있습니다.
-[Writer 테스트](../../tests/monad.jhps)는 Jihoop 소스를 생성하고 컴파일러를
-호출해 올바른 증명이 통과하는지, 틀린 증명에 예상한 진단이 나오는지 확인합니다.
+이 저장소에서 `./dev test`를 실행하면 [명령줄 테스트](../../tests/script_cli.jhps)가
+별도 프로세스로 컴파일러를 실행해 표준 출력과 진단을 확인합니다.
+[libmath의 Writer 테스트](https://github.com/jihoop-lang/libmath/blob/main/tests/monad.jhps)는
+같은 방식으로 증명을 자동으로 생성하고 검사합니다.
 
 ## 명령줄 인자
 
@@ -553,7 +556,7 @@ println(opts.file, opts.top, opts.json)
 ```
 
 결과는 `orders.csv 3 true`입니다.
-[단어 세기 예제](https://jihoop-lang.github.io/jihoop/?example=script/count.jhps#playground)에서
+[단어 세기 예제](https://jihoop-lang.github.io/jihoop-script/?example=script/count.jhps#playground)에서
 **실행 인자와 표준 입력**을 열고 `"a b" c "a b"`를 넣어 보세요. 따옴표 안의
 공백도 한 인자에 포함됩니다. Ctrl+Enter나 Cmd+Enter로 실행합니다.
 
@@ -686,15 +689,15 @@ println("{total:,}원")  // 9,400원
 
 [매출 집계 예제](../../examples/script/sales.jhps)는 파일 여러 개를 받습니다.
 `-`로 표준 입력을 읽을 수 있고 파일을 생략하면
-[브라우저에서 실행하는 예시 데이터](https://jihoop-lang.github.io/jihoop/?example=script/sales.jhps#playground)를
+[브라우저에서 실행하는 예시 데이터](https://jihoop-lang.github.io/jihoop-script/?example=script/sales.jhps#playground)를
 사용합니다. `--top`으로 표시할 상품 수를 제한해도 합계에는 모든 주문이 들어갑니다.
 플레이그라운드에서 실행 인자에 `--top 1 --json -`를 넣고 **표준 입력**에
 `product,quantity,price`로 시작하는 CSV를 붙여 넣어 보세요.
 
 ```sh
-out/jihoop examples/script/sales.jhps --top 1 --json
-out/jihoop examples/script/sales.jhps jan.csv feb.csv
-printf 'product,quantity,price\nPen,2,800\n' | out/jihoop examples/script/sales.jhps -
+jihoop-script examples/script/sales.jhps --top 1 --json
+jihoop-script examples/script/sales.jhps jan.csv feb.csv
+printf 'product,quantity,price\nPen,2,800\n' | jihoop-script examples/script/sales.jhps -
 ```
 
 ## 정규식
@@ -735,8 +738,8 @@ for city, ms in re.findall(`([가-힣]+)\s+(\d+)ms`, line) {
 역참조는 지원하지 않습니다. 패턴은 최대 8,192자, 캡처 그룹은 64개, 반복 횟수
 지정은 1,000까지이며 패턴을 전개한 크기에도 제한이 있습니다.
 
-브라우저에서 [요청 로그 분석](https://jihoop-lang.github.io/jihoop/?example=script/logs.jhps#playground)을
-실행해 보세요. 로컬에서 `out/jihoop examples/script/logs.jhps access.log`를
+브라우저에서 [요청 로그 분석](https://jihoop-lang.github.io/jihoop-script/?example=script/logs.jhps#playground)을
+실행해 보세요. 로컬에서 `jihoop-script examples/script/logs.jhps access.log`를
 실행하면 [같은 예제](../../examples/script/logs.jhps)로 파일을 분석합니다.
 
 ## 모듈 가져오기
@@ -761,11 +764,11 @@ println(adjust(40))
 `pub fn`과 `pub let`으로 공개한 이름만 가져올 수 있습니다. 스크립트 모듈은
 처음 가져올 때 한 번 실행합니다. 경로는 가져오는 파일을 기준으로 해석하고
 순환하는 의존 관계는 오류로 처리합니다. [프로젝트 의존성이나 설치된
-라이브러리](packages.md)에 있는 모듈은 `@name/path.jhps`로 가져옵니다.
+라이브러리](https://jihoop-lang.github.io/jihoop/docs/ko/packages/)에 있는 모듈은 `@name/path.jhps`로 가져옵니다.
 네이티브 함수를 가져올 때도 `@name`은 가져오는 패키지를 기준으로 해석합니다.
 설치된 라이브러리는 `lib/name/` 또는 `$JIHOOP_LIB/name/` 아래에 있습니다.
-프로젝트의 `entry`를 `.jhps` 파일로 설정하면 디렉터리에서 `jihoop run`이나
-`jihoop build`를 바로 쓸 수 있습니다.
+프로젝트의 `entry`를 `.jhps` 파일로 설정하면 디렉터리에서 `jihoop-script run`이나
+`jihoop-script build`를 바로 쓸 수 있습니다.
 
 [네이티브 예제](../../examples/script/native.jhps)는 [math.jhp](../../examples/script/math.jhp)의
 함수를 콜백으로 사용합니다. 공개된 일반 Jihoop 함수는 `i64`와 `bool` 인자를
@@ -782,15 +785,16 @@ println(numbers |> filter(even) |> map(square) |> sum())
 ## 검사와 빌드
 
 ```sh
-out/jihoop build examples/script/count.jhps -o out/count
+mkdir -p out
+jihoop-script build examples/script/count.jhps -o out/count
 out/count red blue red
-out/jihoop build --target wasm32 examples/script/pipeline.jhps -o out/pipeline.wasm
+jihoop-script build --target wasm32 examples/script/pipeline.jhps -o out/pipeline.wasm
 node scripts/wasi.cjs out/pipeline.wasm
 ```
 
 `check`는 스크립트를 실행하지 않고 문법과 이름, 확인 가능한 호출의 인자 수를
 검사합니다. 실행 중 오류가 나면 파일과 행, 바이트 단위 열 번호, 호출 위치를
-표시합니다. `--lib`, `--incremental`, `--watch`는 `.jhp`에서 지원합니다.
+표시합니다. `.jhp` 전용인 `--lib`, `--incremental`, `--watch`는 `jihoop check`에 전달하세요.
 
 `run`은 스크립트를 바이트코드로 컴파일해 내장
 [가상 머신](../../lib/std/script.jhp)에서 실행합니다. 런타임은 순환 참조를 포함해

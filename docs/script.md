@@ -3,12 +3,14 @@
 Jihoop Script is a dynamically typed language for automation and data
 processing. A `.jhps` file runs from the first line. It can call public
 functions from `.jhp` files. The compiler and runtime are written in
-Jihoop. Build this checkout with `./dev` to get the commands below.
+Jihoop. [Install jihoop-script](https://jihoop-lang.github.io/jihoop-script/#install).
+If building from source, run `./dev` and `export PATH="$PWD/out:$PATH"`
+from this repository. Paths under `examples/` refer to the checkout.
 
 In the web manual, edit a `jhps` example and press Ctrl+Enter or Cmd+Enter.
 Each example runs in a fresh workspace with the arguments `red blue red`
 and the original `scores.jhps` and `math.jhp` modules. Use the
-[playground](https://jihoop-lang.github.io/jihoop/?example=script/top.jhps#playground)
+[playground](https://jihoop-lang.github.io/jihoop-script/?example=script/top.jhps#playground)
 to change the arguments or paste standard input.
 
 ## Run a script
@@ -26,12 +28,12 @@ println(result)  // 20
 ```
 
 ```sh
-out/jihoop check demo.jhps
-out/jihoop run demo.jhps
-out/jihoop repl
+jihoop-script check demo.jhps
+jihoop-script run demo.jhps
+jihoop-script repl
 ```
 
-Try the same program in the [playground](https://jihoop-lang.github.io/jihoop/?example=script/pipeline.jhps#playground).
+Try the same program in the [playground](https://jihoop-lang.github.io/jihoop-script/?example=script/pipeline.jhps#playground).
 The Linux REPL remembers bindings between entries. Enter `let n = 6`
 and then `n * 7` to see `42`. A block can span several lines.
 Use `:quit` or Ctrl+D to leave. Try importing a Script module and calling
@@ -52,15 +54,15 @@ program from standard input. You can also omit `run` for a `.jhps` file.
 These three commands print `45`, `42` and two word counts.
 
 ```sh
-out/jihoop -c 'println(sum(range(10)))'
-printf 'println(6 * 7)\n' | out/jihoop -
-out/jihoop examples/script/count.jhps red blue red
+jihoop-script -c 'println(sum(range(10)))'
+printf 'println(6 * 7)\n' | jihoop-script -
+jihoop-script examples/script/count.jhps red blue red
 ```
 
 Direct invocation passes subsequent arguments to `args`, including flags.
 An optional initial `--` separates the program from its arguments. With an
 explicit `run`, use `--` before arguments. For executable files on Linux
-with `jihoop` on PATH, use `#!/usr/bin/env jihoop` as the first line.
+with `jihoop-script` on PATH, use `#!/usr/bin/env jihoop-script` as the first line.
 
 `check`, `run` and `build` accept both `-c CODE` and `-`. Imports resolve
 relative to the working directory in these modes. `-c` leaves standard input
@@ -83,7 +85,7 @@ for word in counts {
 }
 ```
 
-`out/jihoop run examples/script/count.jhps -- red blue red` prints
+`jihoop-script run examples/script/count.jhps -- red blue red` prints
 `red 2` and `blue 1` on separate lines. `args` contains the strings after
 `--`. In a standalone program it contains the arguments after the program
 name.
@@ -130,7 +132,7 @@ type checks finish before the first store, so `a, b = b, a` swaps the values.
   stop value. The step defaults to one and can be negative. A range
   uses constant space. The endpoints, step and number of elements must each
   fit in a signed 64-bit integer. The distance between the endpoints can be larger.
-- Operators follow the [Jihoop precedence rules](language.md#scalars-and-operators).
+- Operators follow the [Jihoop precedence rules](https://jihoop-lang.github.io/jihoop/docs/language/#scalars-and-operators).
   `&&` and `||` short-circuit. `==` compares lists and dictionaries by contents.
 - Assign with `=` or update a variable or indexed element with `+=`, `-=`,
   `*=`, `/=`, `%=`, `**=`, `&=`, `|=`, `^=`, `<<=` or `>>=`. In
@@ -297,7 +299,7 @@ the pairs by descending frequency. Sorting creates a new list, computes
 each key once and preserves the order of ties. The default is ascending.
 
 ```sh
-printf 'Blue 봄 BLUE\n봄 봄 여름\n' | out/jihoop run examples/script/top.jhps -- 2
+printf 'Blue 봄 BLUE\n봄 봄 여름\n' | jihoop-script run examples/script/top.jhps -- 2
 ```
 
 ## Generators
@@ -437,7 +439,7 @@ This prints `{"서울":19.75,"부산":21.75,"제주":null}`. A comprehension run
 the `for` and `if` clauses left to right. Only matching rows evaluate
 the result expression. Each iteration has its own bindings.
 `[x for row in rows for x in row]` flattens one level of lists.
-Try [city averages in the playground](https://jihoop-lang.github.io/jihoop/?example=script/averages.jhps#playground).
+Try [city averages in the playground](https://jihoop-lang.github.io/jihoop-script/?example=script/averages.jhps#playground).
 
 ## Recover from an error
 
@@ -454,7 +456,7 @@ from a file or standard input. It sends diagnostics to standard error with
 `eprintln` and writes one result to standard output.
 
 ```sh
-printf '%s\n' '{"quantity":12}' 'bad' '{"quantity":30}' | out/jihoop run examples/script/jsonl.jhps
+printf '%s\n' '{"quantity":12}' 'bad' '{"quantity":30}' | jihoop-script run examples/script/jsonl.jhps
 ```
 
 ## Files, JSON and processes
@@ -531,9 +533,10 @@ println(json_stringify({"total": total}))  // {"total":42}
   On Linux, scripts run with your permissions.
   Run trusted code.
 
-Run `./dev test --script` for a complete example of test automation without
-Python. The [Writer test](../tests/monad.jhps) generates Jihoop source, invokes
-the compiler and checks both successful proofs and expected diagnostics.
+Run `./dev test` in this repository to see [the CLI tests](../tests/script_cli.jhps)
+launch the compiler and check its output and diagnostics. The
+[Writer test in libmath](https://github.com/jihoop-lang/libmath/blob/main/tests/monad.jhps)
+uses the same technique to generate proofs and test them.
 
 ## Command-line arguments
 
@@ -552,7 +555,7 @@ println(opts.file, opts.top, opts.json)
 ```
 
 This prints `orders.csv 3 true`. In the
-[word counter](https://jihoop-lang.github.io/jihoop/?example=script/count.jhps#playground),
+[word counter](https://jihoop-lang.github.io/jihoop-script/?example=script/count.jhps#playground),
 open **Arguments and standard input** and try `"a b" c "a b"`. Quotes keep
 spaces within an argument. Ctrl+Enter or Cmd+Enter runs the current script.
 
@@ -683,15 +686,15 @@ become LF. Call `close(rows)` if you stop early and no longer need the file.
 
 The [sales report](../examples/script/sales.jhps) takes one or more files,
 or `-` for standard input. With no files it uses the
-[online sample](https://jihoop-lang.github.io/jihoop/?example=script/sales.jhps#playground).
+[online sample](https://jihoop-lang.github.io/jihoop-script/?example=script/sales.jhps#playground).
 `--top` limits the products shown. The total still covers all orders.
 In the playground, set the arguments to `--top 1 --json -` and paste a CSV
 with a `product,quantity,price` header into **Standard input**.
 
 ```sh
-out/jihoop examples/script/sales.jhps --top 1 --json
-out/jihoop examples/script/sales.jhps jan.csv feb.csv
-printf 'product,quantity,price\nPen,2,800\n' | out/jihoop examples/script/sales.jhps -
+jihoop-script examples/script/sales.jhps --top 1 --json
+jihoop-script examples/script/sales.jhps jan.csv feb.csv
+printf 'product,quantity,price\nPen,2,800\n' | jihoop-script examples/script/sales.jhps -
 ```
 
 ## Regular expressions
@@ -733,9 +736,9 @@ their complements use ASCII rules. Lookaround and backreferences in
 patterns are unsupported. Patterns allow up to 8,192 characters, 64
 captures and 1,000 per repeat bound. Expansion is also limited.
 
-[Analyze request logs](https://jihoop-lang.github.io/jihoop/?example=script/logs.jhps#playground)
+[Analyze request logs](https://jihoop-lang.github.io/jihoop-script/?example=script/logs.jhps#playground)
 in the playground, or run [the same script](../examples/script/logs.jhps)
-locally with `out/jihoop examples/script/logs.jhps access.log`.
+locally with `jihoop-script examples/script/logs.jhps access.log`.
 
 ## Import a module
 
@@ -759,11 +762,11 @@ be followed by a member name. Use a list of names for native `.jhp` imports.
 Only `pub fn` and `pub let` are visible to importers. A script module
 runs once at its first import. Paths are relative to the importing file.
 Cycles are errors. Use `@name/path.jhps` to load a module from a
-[project dependency or installed library](packages.md). The importing
+[project dependency or installed library](https://jihoop-lang.github.io/jihoop/docs/packages/). The importing
 package determines the meaning of `@name`, including for native calls.
 An installed library lives under `lib/name/` or `$JIHOOP_LIB/name/`.
-You can set the project's `entry` to a `.jhps` file and use `jihoop run`
-or `jihoop build` from the project directory.
+You can set the project's `entry` to a `.jhps` file and use `jihoop-script run`
+or `jihoop-script build` from the project directory.
 
 The [native example](../examples/script/native.jhps) uses functions from
 [math.jhp](../examples/script/math.jhp) as callbacks. Plain public Jihoop
@@ -780,16 +783,17 @@ println(numbers |> filter(even) |> map(square) |> sum())
 ## Check and build
 
 ```sh
-out/jihoop build examples/script/count.jhps -o out/count
+mkdir -p out
+jihoop-script build examples/script/count.jhps -o out/count
 out/count red blue red
-out/jihoop build --target wasm32 examples/script/pipeline.jhps -o out/pipeline.wasm
+jihoop-script build --target wasm32 examples/script/pipeline.jhps -o out/pipeline.wasm
 node scripts/wasi.cjs out/pipeline.wasm
 ```
 
 `check` validates syntax, names and known call arities without executing
 the script. Dynamic errors report a file, line and byte column with
-the caller locations. The `--lib`, `--incremental` and `--watch` modes
-apply to `.jhp` files.
+the caller locations. For `.jhp` files, pass `--lib`, `--incremental` and `--watch` to
+`jihoop check`.
 
 `run` compiles a script to bytecode and executes it in the built-in
 [virtual machine](../lib/std/script.jhp). The runtime reclaims unreachable

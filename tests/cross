@@ -1,0 +1,46 @@
+#!/bin/sh
+# The compiler hosts must emit the same program bytes for each target.
+set -eu
+work=$1
+case $(uname -m) in
+    x86_64) other=aarch64; runner=${QEMU_AARCH64:-qemu-aarch64} ;;
+    aarch64) other=x86_64; runner=${QEMU_X86_64:-qemu-x86_64} ;;
+esac
+command -v "$runner" >/dev/null || { echo "Set the QEMU path for $other." >&2; exit 1; }
+runner=$(realpath "$(command -v "$runner")")
+node=${NODE:-node}
+export NODE_NO_WARNINGS=1
+cp -R out/lib docs examples/script "$work/"
+tools=$PWD/out/bin
+run_host() {
+    # Script bytecode retains filenames. Pass identical relative paths on every host.
+    case "$host" in
+        wasm32) "$node" scripts/wasi.cjs --dir "$work" out/jihoop-script.wasm "$@" ;;
+        "$other") ( cd "$work"; "$runner" "$tools/jihoop-script-$other" "$@" ) ;;
+        *) ( cd "$work"; "$tools/jihoop-script" "$@" ) ;;
+    esac
+}
+for host in "$(uname -m)" "$other" wasm32; do
+    run_host doc script | cmp docs/script.md -
+    test "$(run_host -c 'import "@std/csv.jhps" { csv_parse }; println(csv_parse("one,42")[0][1])')" = 42
+    test "$(run_host run --offline "script/pipeline.jhps")" = 20
+    for example in pipeline native sales; do
+        for target in "$(uname -m)" "$other" wasm32; do
+            name="$example-$target"
+            run_host build --offline --target "$target" "script/$example.jhps" -o "partial"
+            if [ "$host" = "$(uname -m)" ]; then
+                cp "$work/partial" "$work/$name"
+                if [ "$target" != wasm32 ]; then chmod +x "$work/$name"; fi
+            else
+                cmp "$work/$name" "$work/partial"
+            fi
+        done
+    done
+    echo "$host built matching images for all three targets"
+done
+for example in pipeline native sales; do
+    "$work/$example-$(uname -m)" > "$work/expected"
+    "$runner" "$work/$example-$other" | cmp "$work/expected" -
+    "$node" scripts/wasi.cjs "$work/$example-wasm32" | cmp "$work/expected" -
+done
+echo 'Standalone output matched on all three targets'

@@ -1,0 +1,38 @@
+#!/bin/sh
+# Build the compiler with the matching jihoop sources and stage a relocatable tree.
+set -eu
+cd "$(dirname "$0")"
+package=compiler
+. ./scripts/toolchain
+(cd compiler && "$compiler" fetch)
+mkdir -p out/bin
+work=$(mktemp -d out/build.XXXXXXXX)
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+# Keep the two sets of @std sources together for standalone and native builds.
+mkdir -p "$work/lib"
+cp -R "$core/lib/std" "$core/lib/libjihoop" "$work/lib/"
+cp -R lib/std "$work/lib/"
+JIHOOP_LIB="$PWD/$work/lib" "$compiler" build --offline -O3 compiler/main.jhp -o "$work/jihoop-script"
+if [ -d out/lib ]; then mv out/lib "$work/old"; fi
+mv "$work/lib" out/lib
+mv "$work/jihoop-script" out/bin/
+ln -sfn ../docs out/docs
+ln -sfn bin/jihoop-script out/jihoop-script
+case "$*" in
+    '') out/jihoop-script --version ;;
+    test)
+        PATH='' out/jihoop-script run tests/script_suite.jhps -- "$PWD/out/jihoop-script" "$PWD/$work"
+        ./tests/packages "$work"
+        ;;
+    dist|'test --cross'|wasm)
+        if [ "$*" != wasm ]; then
+            for arch in x86_64 aarch64; do
+                JIHOOP_LIB="$PWD/out/lib" "$compiler" build --offline -O3 --target "$arch" compiler/main.jhp -o "out/bin/jihoop-script-$arch"
+            done
+        fi
+        JIHOOP_LIB="$PWD/out/lib" "$compiler" build --offline -O3 --target wasm32 compiler/main.jhp -o out/jihoop-script.wasm
+        if [ "$*" = 'test --cross' ]; then ./tests/cross "$work"; fi
+        ;;
+    *) echo 'usage: ./dev [test [--cross] | wasm | dist]' >&2; exit 2 ;;
+esac

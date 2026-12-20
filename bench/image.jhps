@@ -1,6 +1,6 @@
-// Shared by the size report and the runtime benchmark.
+// Inspect the loadable code emitted for each target.
 let environment = env()
-environment.JIHOOP_LIB = "{cwd()}/lib"
+environment.JIHOOP_LIB = "{cwd()}/out/lib"
 
 pub fn code_bytes(compiler, source, target, dest) {
     let result = run([compiler, "build", "-O3", "--target", target, source, "-o", dest],

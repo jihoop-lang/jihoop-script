@@ -1,0 +1,29 @@
+#!/bin/sh
+# Download a local Script package, including a call to a native function.
+set -eu
+compiler="$PWD/out/jihoop-script"
+work=$(realpath "$1")/package-test
+mkdir "$work"
+cd "$work"
+git init -q -b main dep
+mkdir dep/src app
+printf 'pub fn answer() -> i64 { 42 }\n' >dep/src/answer.jhp
+cat >dep/src/answer.jhps <<'EOF'
+import "answer.jhp" { answer }
+pub fn read() { answer() }
+EOF
+git -C dep add src
+git -C dep -c user.name=Test -c user.email=test@example.invalid -c commit.gpgSign=false commit -qm fixture
+rev=$(git -C dep rev-parse HEAD)
+printf 'dep c git "file://%s/dep" branch "main"\n' "$work" >app/jihoop.jihoop
+cd app
+code='import "@c/src/answer.jhps" { read }; println(read())'
+test "$("$compiler" -c "$code")" = 42
+grep -q "$rev" jihoop.lock
+test "$(PATH='' "$compiler" run --offline -c "$code")" = 42
+for suffix in jhps jhp; do
+    printf 'import "../../outside.%s" { outside }\npub fn read() { outside() }\n' "$suffix" >".jihoop/deps/$rev/src/answer.jhps"
+    if "$compiler" check --offline -c "$code" 2>error; then exit 1; fi
+    grep -q 'inside its Git checkout' error
+done
+echo 'Script and native Git imports, offline pins and checkout boundaries passed'
