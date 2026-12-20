@@ -1,5 +1,7 @@
 # Jihoop Script
 
+[The Jihoop Project](https://jihoop-lang.github.io/) · [Contributing](https://github.com/jihoop-lang/.github/blob/main/CONTRIBUTING.md)
+
 A scripting language for data processing and automation. Run `.jhps` files
 from the first line, try expressions in a REPL, import functions written in
 [jihoop](https://github.com/jihoop-lang/jihoop) or build a standalone executable.

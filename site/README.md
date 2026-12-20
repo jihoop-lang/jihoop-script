@@ -17,7 +17,8 @@ recorded in the lock files. `JIHOOP` selects an existing compiler and
 python3 -B tests/site.py
 ./tests/install
 node tests/playground.mjs
-python3 -m http.server --bind 127.0.0.1 --directory out/script-site/dist 4178
+# Install the current Folio CLI with jpm install folio to preview the site.
+FOLIO_PORT=4178 folio serve out/script-site/dist
 ```
 
 Open [the preview](http://127.0.0.1:4178/). The
