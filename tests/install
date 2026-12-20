@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+work=$(mktemp -d "$PWD/out/install.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+out/jihoop-script tests/install.jhps "$work"

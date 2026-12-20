@@ -15,7 +15,7 @@ recorded in the lock files. `JIHOOP` selects an existing compiler and
 ```sh
 ./site/build
 python3 -B tests/site.py
-python3 -B tests/install.py
+./tests/install
 node tests/playground.mjs
 python3 -m http.server --bind 127.0.0.1 --directory out/script-site/dist 4178
 ```
