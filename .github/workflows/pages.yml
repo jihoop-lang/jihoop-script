@@ -25,7 +25,7 @@ jobs:
       - name: Build the website and downloadable installers
         run: ./site/build
       - name: Verify the English and Korean manuals and API
-        run: python3 -B tests/site.py
+        run: out/jihoop-script site/builder/test.jhps
       - name: Check installation, upgrades and offline use
         run: ./tests/install
       - name: Run the playground and manual examples

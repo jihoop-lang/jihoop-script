@@ -6,7 +6,7 @@
 
 ## Build and test
 
-Run from the repository root on Linux with Git, Python 3, GNU tar, gzip
+Run from the repository root on Linux with Git, GNU tar, gzip
 and a recent Node.js. The first build downloads the revisions of
 [jihoop](../compiler/jihoop.lock) and [Folio](builder/jihoop.lock)
 recorded in the lock files. `JIHOOP` selects an existing compiler and
@@ -14,7 +14,7 @@ recorded in the lock files. `JIHOOP` selects an existing compiler and
 
 ```sh
 ./site/build
-python3 -B tests/site.py
+out/jihoop-script site/builder/test.jhps
 ./tests/install
 node tests/playground.mjs
 # Install the current Folio CLI with jpm install folio to preview the site.

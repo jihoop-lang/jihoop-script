@@ -1,0 +1,10 @@
+import "@folio/testing/manual.jhps" { manual }
+import "@std/path.jhps" as path
+fn search(index) {
+    assert(any(index, e => e.heading == "@std/script.jhp"))
+    assert(any(index, e => e.heading == "Machine"))
+    for keyword in ["csv_parse", "csv_dicts", "statistics.jhps"] {
+        assert(any(index, e => keyword in e.text), keyword)
+    }
+}
+manual("out/script-site/dist", "jihoop-script", "Jihoop Script", path.glob("lib/**/*.jhp"), search, suffix="")
