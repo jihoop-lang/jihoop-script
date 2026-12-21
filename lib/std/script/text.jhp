@@ -170,9 +170,7 @@ fn format_value(m: *Machine, b: *Buffer, v: Value, json: bool, outer: *Seen, dep
         quoted_text(b, v.obj, true)
     } else if v.kind == S_SET && !json {
         if v.obj.len == 0 { append_string(b, "set()"); return }
-        var seen = zeroed(Seen)
-        seen.obj = v.obj
-        seen.outer = outer
+        var seen = Seen { obj: v.obj, outer: outer }
         push(b, '{')
         var i = 0
         while i < v.obj.len {
@@ -191,9 +189,7 @@ fn format_value(m: *Machine, b: *Buffer, v: Value, json: bool, outer: *Seen, dep
             }
             p = p.outer
         }
-        var seen = zeroed(Seen)
-        seen.obj = v.obj
-        seen.outer = outer
+        var seen = Seen { obj: v.obj, outer: outer }
         let dict = v.kind == S_DICT
         if dict { push(b, '{') } else { push(b, '[') }
         var i = 0

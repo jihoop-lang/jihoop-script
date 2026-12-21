@@ -108,10 +108,7 @@ fn same_value(m: *Machine, a: Value, b: Value, outer: *Pair, depth: i64) -> bool
         fail(m, "comparison nested too deeply");
         return false
     }
-    var pair = zeroed(Pair)
-    pair.a = a.obj
-    pair.b = b.obj
-    pair.outer = outer
+    var pair = Pair { a: a.obj, b: b.obj, outer: outer }
     var i = 0
     while i < a.obj.len {
         var j = i

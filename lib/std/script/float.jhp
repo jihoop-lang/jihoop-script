@@ -11,10 +11,8 @@ const FP_MASK = FP_ONE - 1
 struct Parts { mant: i64, exp: i64 }
 
 fn parts(bits: i64) -> Parts {
-    var p = zeroed(Parts)
     let mag = bits & FP_ABS
-    p.mant = mag & FP_MASK
-    p.exp = (mag >> 52) - 1023
+    var p = Parts { mant: mag & FP_MASK, exp: (mag >> 52) - 1023 }
     if p.exp == -1023 {
         p.exp = -1022
         if p.mant == 0 { return p }

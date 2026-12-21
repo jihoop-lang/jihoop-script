@@ -130,10 +130,7 @@ fn json_value(j: *Json, depth: i64) -> Value {
 }
 
 fn parse_json(m: *Machine, s: *Object) -> Value {
-    var j = zeroed(Json)
-    j.m = m
-    j.data = s.data
-    j.end = s.len
+    var j = Json { m: m, data: s.data, pos: 0, end: s.len }
     let value = json_value(&j, 0)
     skip_space(&j)
     if j.pos != j.end { return fail(m, "trailing data after JSON value") }

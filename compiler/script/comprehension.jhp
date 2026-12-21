@@ -10,13 +10,10 @@ struct ScriptCursor {
 }
 
 fn sc_cursor(p: *Script) -> ScriptCursor {
-    var c = zeroed(ScriptCursor)
-    c.pos = p.source.pos
-    c.line = p.source.line
-    c.start = p.source.start
-    c.prev = p.prev
-    c.tok = p.tok
-    return c
+    ScriptCursor {
+        pos: p.source.pos, line: p.source.line, start: p.source.start
+        prev: p.prev, tok: p.tok
+    }
 }
 
 fn sc_restore(p: *Script, c: *ScriptCursor) {
