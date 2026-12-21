@@ -5,22 +5,15 @@ import std.bytes { equal, length }
 pub struct Measurement { code: u8, ok: bool, pool: i64, signatures: i64 }
 
 pub fn measure(value: u8, offset: i64) -> Measurement {
-    var m = zeroed(Measurement)
-    m.code = value
-    m.ok = value != 0
-    m.pool = value
-    m.signatures = m.pool + offset
-    m
+    let pool: i64 = value
+    Measurement { code: value, ok: value != 0, pool: pool, signatures: pool + offset }
 }
 
 pub fn byte_identity(value: u8) -> u8 { value }
 
 pub struct Pair(A, B) { left: A, right: B }
 pub fn limits() -> Pair(i64, bool) {
-    var p = zeroed(Pair(i64, bool))
-    p.left = -9223372036854775808
-    p.right = true
-    p
+    Pair(i64, bool) { left: -9223372036854775808, right: true }
 }
 
 pub fn inputs(text: CString, first: u8, args: Argv, empty: Argv) -> bool {

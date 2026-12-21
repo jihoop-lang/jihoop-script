@@ -143,20 +143,13 @@ fn propagate(m: *Machine, cause: Failure) -> Value {
 }
 
 fn fail_text(m: *Machine, reason: *u8, n: i64) -> Value {
-    var cause = zeroed(Failure)
-    cause.pc = m.pc - 1
-    cause.reason = reason
-    cause.size = n
-    return propagate(m, cause)
+    propagate(m, Failure { reason: reason, size: n, pc: m.pc - 1, frames: null, count: 0 })
 }
 
 fn fail(m: *Machine, reason: *u8) -> Value { fail_text(m, reason, length(reason)) }
 
 fn scalar(kind: i64, n: i64) -> Value {
-    var v = zeroed(Value)
-    v.kind = kind
-    v.n = n
-    return v
+    Value { kind: kind, n: n, obj: null }
 }
 
 pub fn number(n: i64) -> Value { scalar(S_INT, n) }
@@ -166,9 +159,7 @@ pub fn none() -> Value { scalar(S_NULL, 0) }
 fn object(a: *Arena) -> *Object { alloc_one(Object, a) }
 
 fn container(m: *Machine, kind: i64) -> Value {
-    var v = scalar(kind, 0)
-    v.obj = object(m.heap)
-    return v
+    Value { kind: kind, n: 0, obj: object(m.heap) }
 }
 
 // Collect only between instructions. At those points no transient values
@@ -358,11 +349,8 @@ pub fn require_byte(m: *Machine, value: Value) -> bool {
 }
 
 pub fn native_string(m: *Machine, v: Value) -> CString {
-    var s = zeroed(CString)
-    if !expect(m, v, S_STR) || !c_string(m, v.obj) { return s }
-    s.len = v.obj.len
-    s.data = substring(m.heap, v.obj.data, s.len)
-    s
+    if !expect(m, v, S_STR) || !c_string(m, v.obj) { return zeroed(CString) }
+    CString { data: substring(m.heap, v.obj.data, v.obj.len), len: v.obj.len }
 }
 
 pub fn native_argv(m: *Machine, v: Value) -> Argv { string_list(m, v, true) }
