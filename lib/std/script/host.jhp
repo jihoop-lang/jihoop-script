@@ -292,17 +292,9 @@ fn timed_wait(m: *Machine, pid: i64, status: *i64, start: i64, ms: i64) -> i64 {
 // Separate anonymous files avoid blocking on full stdout/stderr pipes.
 // No shell is involved, even when an argument contains metacharacters.
 fn run_process(m: *Machine, cmd: Value, options: Value) -> Value {
-    if !expect(m, cmd, S_LIST) { return none() }
-    let list = cmd.obj
-    if list.len == 0 { return fail(m, "run expects a nonempty argument list") }
-    let argv = alloc_array(*u8, m.heap, list.len + 1)
-    var i = 0
-    while i < list.len {
-        let arg = list.items[i]
-        if !expect(m, arg, S_STR) || !c_string(m, arg.obj) { return none() }
-        argv[i] = arg.obj.data
-        i += 1
-    }
+    let argv = string_list(m, cmd, false)
+    if argv.data == null { return none() }
+    if argv.len == 0 { return fail(m, "run expects a nonempty argument list") }
     var p = zeroed(Process)
     if !process_options(m, &p, options) { return none() }
     if p.input != null {
@@ -323,7 +315,7 @@ fn run_process(m: *Machine, cmd: Value, options: Value) -> Value {
         return fail(m, "cannot prepare process output")
     }
     let pid = os_fork()
-    if pid == 0 { child(m, &p, argv, out, err) }
+    if pid == 0 { child(m, &p, argv.data, out, err) }
     if p.fd >= 0 { os_close(p.fd) }
     var status = 0
     var waited = -1

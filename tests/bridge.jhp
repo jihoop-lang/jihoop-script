@@ -1,3 +1,6 @@
+import "@std/script/ffi.jhp" { CString, Argv }
+import std.bytes { equal, length }
+
 // Include a packed byte and boolean, and names also used by the linker.
 pub struct Measurement { code: u8, ok: bool, pool: i64, signatures: i64 }
 
@@ -19,3 +22,15 @@ pub fn limits() -> Pair(i64, bool) {
     p.right = true
     p
 }
+
+pub fn inputs(text: CString, first: u8, args: Argv, empty: Argv) -> bool {
+    if empty.len != 0 || empty.data[0] != null { return false }
+    if args.len != 3 || args.data[args.len] != null || args.data[2][0] != 0 { return false }
+    if text.len != length(text.data) || text.data[0] != first { return false }
+    if !equal(args.data[0], text.data) || !equal(args.data[1], text.data) { return false }
+    text.data[0] = 'A'
+    args.data[0][0] = 'B'
+    return args.data[1][0] == first
+}
+
+pub fn empty_string(text: CString) -> bool { text.len == 0 && text.data[0] == 0 }

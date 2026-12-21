@@ -6,6 +6,7 @@ import "@std/bytes.jhp" *
 import "@std/io.jhp" *
 import "script/ops.jhp" *
 import "script/signatures.jhp" as bi
+pub import "script/ffi.jhp" { CString, Argv }
 
 pub struct Value {
     kind: i64
@@ -355,6 +356,16 @@ pub fn require_byte(m: *Machine, value: Value) -> bool {
     fail(m, "byte must be in range 0 to 255");
     return false
 }
+
+pub fn native_string(m: *Machine, v: Value) -> CString {
+    var s = zeroed(CString)
+    if !expect(m, v, S_STR) || !c_string(m, v.obj) { return s }
+    s.len = v.obj.len
+    s.data = substring(m.heap, v.obj.data, s.len)
+    s
+}
+
+pub fn native_argv(m: *Machine, v: Value) -> Argv { string_list(m, v, true) }
 
 pub fn record(m: *Machine) -> Value { container(m, S_DICT) }
 

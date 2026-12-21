@@ -155,6 +155,25 @@ fn c_string(m: *Machine, s: *Object) -> bool {
     return false
 }
 
+// run() can borrow the strings through fork. A native function receives
+// independent copies, including when two arguments refer to the same text.
+fn string_list(m: *Machine, v: Value, copy: bool) -> Argv {
+    var args = zeroed(Argv)
+    if !expect(m, v, S_LIST) { return args }
+    let list = v.obj
+    let data = alloc_array(*u8, m.heap, list.len + 1)
+    var i = 0
+    while i < list.len {
+        let item = list.items[i]
+        if !expect(m, item, S_STR) || !c_string(m, item.obj) { return args }
+        data[i] = if copy { substring(m.heap, item.obj.data, item.obj.len) } else { item.obj.data }
+        i += 1
+    }
+    args.data = data
+    args.len = list.len
+    args
+}
+
 fn descriptor(m: *Machine, fd: Value) -> bool {
     if !expect(m, fd, S_INT) { return false }
     if fd.n >= 0 && fd.n <= 0x7fffffff { return true }

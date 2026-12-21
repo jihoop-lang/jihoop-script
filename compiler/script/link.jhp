@@ -49,7 +49,7 @@ fn sc_input(a: *Arena, opt: *Options, p: *Script) -> *Input {
         src.sources = source
         file = file.next
     }
-    sc_module(src, import_path(a, p.tok, "@std/script.jhp"), "rt", null);
+    p.runtime = sc_module(src, import_path(a, p.tok, "@std/script.jhp"), "rt", null)
     var f = p.natives
     while f != null {
         f.alias = join(a, "native", int_string(a, f.id))
@@ -85,6 +85,53 @@ fn sc_record_result(c: *Compiler, p: *Script, b: *Buffer, f: *ScriptNative, ty: 
     append_string(b, "return fields\n")
 }
 
+// Match the runtime's actual types. A record with the same name or layout
+// from another module must not grant access to native pointer arguments.
+fn sc_runtime_type(p: *Script, ty: *Ty, name: *u8) -> bool {
+    let entry = binding(p.runtime, name)
+    return entry != null && entry.public && entry.global != null && entry.global.ty == ty
+}
+
+fn sc_bridge_argument(c: *Compiler, p: *Script, b: *Buffer, call: *Buffer,
+        site: *Token, ty: *Ty, index: i64) {
+    if index != 0 { append_string(call, ", ") }
+    if ty.kind == TY_RECORD {
+        let text = sc_runtime_type(p, ty, "CString")
+        if !text && !sc_runtime_type(p, ty, "Argv") {
+            error(site, "expected a native CString or Argv input record from @std/script/ffi.jhp")
+        }
+        let name = join(c.mem, "arg", int_string(c.mem, index))
+        append_string(b, "let ")
+        append_string(b, name)
+        append_string(b, if text { " = rt.native_string(m, args[" } else { " = rt.native_argv(m, args[" })
+        append_int(b, index)
+        append_string(b, "])\nif ")
+        append_string(b, name)
+        append_string(b, ".data == null { return rt.none() }\n")
+        append_string(call, name)
+        return
+    }
+    if ty == c.byte_ty {
+        append_string(b, "if !rt.require_byte(m, args[")
+        append_int(b, index)
+        append_string(b, "]) { return rt.none() }\n")
+    } else {
+        if ty != c.bool_ty && ty != c.int_ty {
+            error(site, "expected i64, u8 or bool, CString or Argv parameters in Script import")
+        }
+        append_string(b, "if !rt.require(m, args[")
+        append_int(b, index)
+        append_string(b, "], ")
+        append_int(b, if ty == c.bool_ty { S_BOOL } else { S_INT })
+        append_string(b, ") { return rt.none() }\n")
+    }
+    append_string(call, "args[")
+    append_int(call, index)
+    append_string(call, "].n")
+    if ty == c.bool_ty { append_string(call, " != 0") }
+    if ty == c.byte_ty { append_string(call, " as u8") }
+}
+
 // Imported signatures are known by the time we reach the root. Generate
 // a checked, direct call for each public function. Never interpolate
 // user-provided file paths, string literals or bytecode into Jihoop source.
@@ -97,23 +144,11 @@ fn sc_native_bridge(c: *Compiler, p: *Script, b: *Buffer, f: *ScriptNative) {
     append_string(b, "if id == ")
     append_int(b, f.id)
     append_string(b, " {\n")
+    let call = buffer(c.mem)
     var arg = func.args
     var count = 0
     while arg != null {
-        if arg.ty == c.byte_ty {
-            append_string(b, "if !rt.require_byte(m, args[")
-            append_int(b, count)
-            append_string(b, "]) { return rt.none() }\n")
-        } else {
-            if arg.ty != c.bool_ty && arg.ty != c.int_ty {
-                error(f.name, "expected i64, u8 or bool parameters in Script import")
-            }
-            append_string(b, "if !rt.require(m, args[")
-            append_int(b, count)
-            append_string(b, "], ")
-            append_int(b, if arg.ty == c.bool_ty { S_BOOL } else { S_INT })
-            append_string(b, ") { return rt.none() }\n")
-        }
+        sc_bridge_argument(c, p, b, call, f.name, arg.ty, count)
         count += 1
         arg = arg.next
     }
@@ -128,18 +163,7 @@ fn sc_native_bridge(c: *Compiler, p: *Script, b: *Buffer, f: *ScriptNative) {
     append_string(b, ".")
     append_string(b, f.name.text)
     append_string(b, "(")
-    arg = func.args
-    count = 0
-    while arg != null {
-        if count != 0 { append_string(b, ", ") }
-        append_string(b, "args[")
-        append_int(b, count)
-        append_string(b, "].n")
-        if arg.ty == c.bool_ty { append_string(b, " != 0") }
-        if arg.ty == c.byte_ty { append_string(b, " as u8") }
-        count += 1
-        arg = arg.next
-    }
+    append(b, call.data, call.len)
     append_string(b, ")\n")
     let ty = func.result
     if ty == c.int_ty || ty == c.byte_ty { append_string(b, "return rt.number(result)\n") }
@@ -171,7 +195,7 @@ fn sc_wrapper(c: *Compiler, p: *Script) {
         if t.kind == TK_STR && equal(t.text, "signatures") {
             t.text = bi.layout(c.mem, &p.builtins)
             t.size = length(t.text)
-        } else if t.kind == TK_STR {
+        } else if t.kind == TK_STR && (equal(t.text, "code") || equal(t.text, "pool")) {
             // All backends copy size + 1 bytes for a string literal.
             // A Buffer can finish exactly at capacity.
             let bytes = if equal(t.text, "code") { p.code } else { p.pool }

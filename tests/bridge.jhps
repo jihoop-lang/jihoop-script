@@ -1,4 +1,4 @@
-import "bridge.jhp" { measure as sample, byte_identity, limits }
+import "bridge.jhp" { measure as sample, byte_identity, limits, inputs, empty_string }
 let a = sample(255, -213)
 assert(a == {"code": 255, "ok": true, "pool": 255, "signatures": 42})
 assert(a.keys() == ["code", "ok", "pool", "signatures"])
@@ -14,6 +14,17 @@ for n in [-1, 256] {
 assert(try { byte_identity(true); false } catch e { "expected int" in e.message })
 let failure = try { byte_identity(256) } catch err { err }
 assert(try { throw failure } catch err { err == failure })
+let word = "x'\n한 글"
+let words = [word, word, ""]
+let invoke = inputs
+assert(invoke(...[word, 120, words, []]))
+assert(word == "x'\n한 글" && words == [word, word, ""])
+assert(empty_string("") && !empty_string(word))
+for bad, message in [["bad", "expected list"], [[null], "expected str"], [["ok", "a\0b"], "NUL"]] {
+    assert(try { inputs(word, 120, bad, []); false } catch e { message in e.message })
+}
+assert(try { empty_string(b""); false } catch e { "expected str" in e.message })
+assert(try { empty_string("a\0b"); false } catch e { "NUL" in e.message })
 assert("한::두::세".split_once("::") == ["한", "두::세"])
 assert(b"\xff\0".split_once(b"\0") == [b"\xff", b""])
 write_fd(1, b"bridge ok\n")

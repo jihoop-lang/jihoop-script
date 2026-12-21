@@ -1,0 +1,13 @@
+// Explicit, call-scoped inputs for native Jihoop functions. Each string
+// has a trailing NUL. The bridge copies its bytes, so native writes cannot
+// change Script strings. Do not retain pointers after returning to Script.
+pub struct CString {
+    data: *u8
+    len: i64
+}
+
+// The last pointer, data[len], is null, even for an empty argument list.
+pub struct Argv {
+    data: **u8
+    len: i64
+}

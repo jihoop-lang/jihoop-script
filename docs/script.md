@@ -820,6 +820,16 @@ functions can take and return `i64`, `u8` and `bool`. A byte is an integer in
 Script. A value outside 0 to 255 raises an error before the native call.
 A function without a result returns `null` to Script.
 
+For string inputs, import `CString` and `Argv` from
+[@std/script/ffi.jhp](../lib/std/script/ffi.jhp) in the native file.
+`CString` accepts a Script string. Its `data` is a NUL-terminated copy and
+`len` counts UTF-8 bytes. `Argv` accepts a list of strings, copies each one
+and sets `data[len]` to a null pointer, including for an empty list. Here
+`len` counts strings. An embedded NUL or a non-string element raises an
+error before the call. Use the copies only during the call. Native writes
+to the copies leave the original Script strings unchanged. The bridge
+checks the declared types and rejects raw pointer parameters.
+
 A native function can also return a record containing only those three scalar
 types. Script receives a fresh dictionary in declaration order. For instance,
 a returned `Pipe` with two `i64` fields and a `bool` can be read as

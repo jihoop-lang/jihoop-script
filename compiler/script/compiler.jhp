@@ -21,6 +21,7 @@ struct Script {
     depth: i64
     repl: bool
     natives: *ScriptNative
+    runtime: *Module
     count: i64
 }
 
