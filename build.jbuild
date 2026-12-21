@@ -1,0 +1,58 @@
+// Build the compiler and its matching standard libraries as a relocatable tree.
+toolchain "compiler"
+program "out/jihoop-script"
+
+build {
+    exec "mkdir" "-p" "out/bin" "${work}/lib"
+    exec "cp" "-R" "${core}/lib/std" "${core}/lib/libjihoop" "${work}/lib/"
+    exec "cp" "-R" "lib/std" "${work}/lib/"
+    env "JIHOOP_LIB" "${work}/lib"
+    exec "${jihoop}" "build" "--offline" "-O3" "compiler/main.jhp" "-o" "${work}/jihoop-script"
+    exec "mkdir" "-p" "out/lib"
+    exec "mv" "out/lib" "${work}/previous"
+    exec "mv" "${work}/lib" "out/lib"
+    exec "mv" "${work}/jihoop-script" "out/bin/"
+    exec "ln" "-sfn" "../docs" "out/docs"
+    exec "ln" "-sfn" "bin/jihoop-script" "out/jihoop-script"
+}
+
+target wasm "Compile Script for WASI" {
+    needs build
+    env "JIHOOP_LIB" "${root}/out/lib"
+    exec "${jihoop}" "build" "--offline" "-O3" "--target" "wasm32" "compiler/main.jhp" "-o" "out/jihoop-script.wasm"
+}
+
+target dist "Build both Linux compilers and the WASI module" {
+    needs wasm
+    env "JIHOOP_LIB" "${root}/out/lib"
+    exec "${jihoop}" "build" "--offline" "-O3" "--target" "x86_64" "compiler/main.jhp" "-o" "out/bin/jihoop-script-x86_64"
+    exec "${jihoop}" "build" "--offline" "-O3" "--target" "aarch64" "compiler/main.jhp" "-o" "out/bin/jihoop-script-aarch64"
+}
+
+target site "Build the manual, playground and installers" {
+    needs dist
+    env "JIHOOP" "${jihoop}"
+    exec "./site/build"
+}
+
+// Exercise the freshly built runtime without any installed commands.
+fixture runtime {
+    needs build
+    env "PATH" ""
+    env "JIHOOP_SCRIPT" "${bin}"
+}
+
+fixture commands {
+    use runtime
+    prelude `import "testing/commands.jhps" { compiler, work as root, expect }
+    let script = "{root}/program with spaces.jhps"
+    let output = "{root}/script program"
+    let data = "{root}/한글.txt"`
+}
+
+include "tests/language.jtest"
+include "tests/errors.jtest"
+include "tests/io.jtest"
+include "tests/bridge.jtest"
+include "tests/cli.jtest"
+include "tests/platforms.jtest"

@@ -39,13 +39,7 @@ pub fn run_checked(argv: list, options = null, status = 0, stdout = null, diagno
     result
 }
 
-// Compare Jihoop and Script compiler outputs without counting the ELF data
-// segment or page alignment. Wasm measurements use the entire module.
-pub fn image_code_size(data: bytes, target: str) -> int {
-    if target == "wasm32" {
-        assert(data.starts_with(b"\0asm\x01\0\0\0"), "invalid Wasm header")
-        return len(data)
-    }
+fn linux_headers(data, target) {
     let machines = {"aarch64": 183, "x86_64": 62}
     assert(target in machines, "unknown image target {target}")
     fn field(offset, size) { int_from_bytes(data[offset:offset + size], "little") }
@@ -56,6 +50,34 @@ pub fn image_code_size(data: bytes, target: str) -> int {
     let count = field(56, 2)
     assert(step >= 56 && offset >= 64 && offset <= len(data) - count * step,
            "invalid program header table")
+    [field, offset, step, count]
+}
+
+// Check the executable layout emitted by Jihoop's static Linux backends.
+// Return the original bytes so callers can compare two compiler stages.
+pub fn check_linux_image(data: bytes, target: str) -> bytes {
+    let field, offset, step, count = linux_headers(data, target)
+    assert(field(16, 2) == 2 && count == 3, "expected a static executable with three headers")
+    for i, expected in enumerate([[1, 4], [1, 5], [0x6474e551, 6]]) {
+        let base = offset + i * step
+        assert([field(base, 4), field(base + 4, 4)] == expected, "unexpected segment {i}")
+        let pos, addr, _, size, mem, align = [field(base+j, 8) for j in range(8,56,8)]
+        if i == 1 { assert(field(24, 8) == addr, "entry point outside start of code") }
+        assert(pos >= 0 && size >= 0 && size == mem && pos <= len(data) - size,
+               "invalid file extent for segment {i}")
+        assert(align > 0 && pos % align == addr % align, "invalid alignment for segment {i}")
+    }
+    data
+}
+
+// Compare Jihoop and Script compiler outputs without counting the ELF data
+// segment or page alignment. Wasm measurements use the entire module.
+pub fn image_code_size(data: bytes, target: str) -> int {
+    if target == "wasm32" {
+        assert(data.starts_with(b"\0asm\x01\0\0\0"), "invalid Wasm header")
+        return len(data)
+    }
+    let field, offset, step, count = linux_headers(data, target)
     var result = null
     for i in range(count) {
         let base = offset + i * step

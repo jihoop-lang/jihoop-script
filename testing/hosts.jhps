@@ -1,0 +1,47 @@
+// Bytecode retains source names. Keep the paths inside every host identical.
+import "@std/path.jhps" as path
+import "@std/testing.jhps" { run_checked }
+
+let host = run_checked(["uname", "-m"]).stdout.trim()
+let other = {"x86_64": "aarch64", "aarch64": "x86_64"}[host]
+pub let hosts = [host, other, "wasm32"]
+let work = env("JBUILD_TMP")
+let tools = cwd() + "/out/bin/"
+let runner = env("QEMU_" + other.upper(), "qemu-" + other)
+let qemu = if "/" in runner { path.absolute(runner) } else { runner }
+let wasi = [env("NODE", "node"), "scripts/wasi.cjs"]
+let options = {"cwd": work, "timeout_ms": 60000}
+
+pub fn compiler(machine, argv) {
+    if machine == "wasm32" {
+        return run_checked(wasi + ["--dir", work, "out/jihoop-script.wasm"] + argv,
+                           {"timeout_ms": 60000}).stdout
+    }
+    let command = if machine == host { [tools + "jihoop-script"] }
+                  else { [qemu, tools + "jihoop-script-" + other] }
+    run_checked(command + argv, options).stdout
+}
+
+// Compare the nine images per example, then execute each of the three
+// target programs and compare their stdout byte for byte.
+pub fn compare_images(example) {
+    for target in hosts {
+        let saved = work + "/" + target
+        for machine in hosts {
+            compiler(machine, ["build", "--offline", "--target", target,
+                               "script/" + example + ".jhps", "-o", "partial"])
+            let partial = work + "/partial"
+            if machine == host {
+                run_checked(["cp", partial, saved])
+                if target != "wasm32" { run_checked(["chmod", "+x", saved]) }
+            } else {
+                assert(read_bytes(saved) == read_bytes(partial), "{machine} -> {target} built a different {example}")
+            }
+        }
+    }
+    let binary = {"binary": true, "timeout_ms": 60000}
+    let expected = run_checked([work + "/" + host], binary).stdout
+    run_checked([qemu, work + "/" + other], binary, stdout=expected)
+    run_checked(wasi + [work + "/wasm32"], binary, stdout=expected)
+    expected
+}

@@ -4,8 +4,12 @@ Jihoop Script is a dynamically typed language for automation and data
 processing. A `.jhps` file runs from the first line. It can call public
 functions from `.jhp` files. The compiler and runtime are written in
 Jihoop. [Install jihoop-script](https://jihoop-lang.github.io/jihoop-script/#install).
-If building from source, run `./dev` and `export PATH="$PWD/out:$PATH"`
+If building from source, run `jbuild build` and `export PATH="$PWD/out:$PATH"`
 from this repository. Paths under `examples/` refer to the checkout.
+
+Use `jbuild test --list` to see every case and its location in the [test plan](../build.jbuild).
+Read the setup and expectations with `jbuild test --show language/argv`.
+Run `jbuild test language/argv` for just that case or `jbuild test language` for the group.
 
 In the web manual, edit a `jhps` example and press Ctrl+Enter or Cmd+Enter.
 Each example runs in a fresh workspace with the arguments `red blue red`
@@ -584,9 +588,14 @@ the number of bytes used in the size reports. For `"x86_64"` and `"aarch64"`
 it counts the single executable ELF load segment. For `"wasm32"` it checks
 the version 1 header and counts the entire module.
 
-Run `./dev test` in this repository to see [the CLI tests](../tests/script_cli.jhps)
-launch the compiler and check its output and diagnostics. The
-[Writer test in libmath](https://github.com/jihoop-lang/libmath/blob/main/tests/monad.jhps)
+`check_linux_image(data, target)` verifies the machine, static segments,
+entry point, file bounds and alignment of a Jihoop Linux executable. It
+returns the original bytes so callers can compare compiler outputs.
+
+Use `jbuild test --list` to browse the catalog and `jbuild test --show cli/trace`
+to read a case. Run `jbuild test cli` to launch the compiler and check its
+output and diagnostics in [the CLI tests](../tests/cli.jtest). The
+[Writer test in libmath](https://github.com/jihoop-lang/libmath/blob/main/tests/generators.jtest)
 uses the same technique to generate proofs and test them.
 
 ## Command-line arguments
@@ -840,7 +849,8 @@ types. Script receives a fresh dictionary in declaration order. For instance,
 a returned `Pipe` with two `i64` fields and a `bool` can be read as
 `pair.read_fd`, `pair.write_fd` and `pair.open`. The compiler rejects pointer,
 nested record and sum fields. See the [native declarations](../tests/bridge.jhp)
-and their [Script client](../tests/bridge.jhps).
+and [Script examples](../tests/bridge.jtest). Use `jbuild test ffi` to run them or
+`jbuild test --show ffi/argv` to inspect just the argument vector example.
 
 ```jhps
 import "math.jhp" { square, even }

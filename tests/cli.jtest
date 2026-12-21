@@ -1,0 +1,324 @@
+group cli "Command-line input, options and diagnostics" {
+    before { use commands }
+    test identifiers "Reject invisible identifiers and invalid UTF-8 in source" {
+        script `
+            for part in ["🌱", chr(0x301), "a" + chr(0x200d), "가" + chr(0xfe0f), chr(0x3164)] {
+                expect([compiler, "check", "-c", "let {part} = 1"], 1, "", "invalid identifier character")
+            }
+            write_bytes(script, b"let a\x80 = 1")
+            expect([compiler, "check", script], 1, b"", b"invalid UTF-8 in identifier", {"binary":true})
+        `
+    }
+    test trace "Preserve source positions and call frames on rethrow" {
+        script """
+            let rethrow = `fn f() { throw "origin" }
+            fn g() { try { f() } catch e { throw e } }
+            g()`
+            let failure = expect([compiler, "-c", rethrow], 1, "", ":1:10: error: origin")
+            assert("called from <command>:2:17" in failure.stderr && "called from <command>:3:2" in failure.stderr)
+            """
+    }
+    test inputs "Compile a script file, command text or standard input before execution" {
+        script `
+            // A file, an argument, and standard input all compile before execution.
+            write_text(script, "#!/usr/bin/env jihoop-script\nprintln(args)")
+            expect([compiler, script, "one", "--version", "a b"], 0, '["one", "--version", "a b"]\n')
+            expect([compiler, "-c", 'println(input(), args[0])', "-x"], 0, "지후 -x\n", "", {"input": "지후\n"})
+            expect([compiler, "run", "-c", "println(args)", "--", "-x"], 0, '["-x"]\n')
+            expect([compiler, "run", "-", "--", "pipe"], 0, "pipe null\n", "",
+                   {"input": "let x = args[0]\nprintln(x, input())"})
+            expect([compiler, "-", "abc"], 0, "abc\n", "", {"input": "println(args[0])"})
+            expect([compiler, "check", "-"], 0, "", "", {"input": "exit(23)"})
+            expect([compiler, "check", "-c", "exit(23)"])
+            expect([compiler, "-c", "exit(23)"], 23)
+        `
+    }
+    test options "Report required arguments, conversions, usage and help" {
+        script """
+            let cli_program = `import "@std/argparse.jhps" as cli
+            let spec = [cli.option("limit", "n", convert=int, required=true, help="Max rows")]
+            println(cli.parse_args(spec, "report", "List rows.").limit)`
+            expect([compiler, "-c", cli_program, "-n23"], stdout="23\n")
+            let help = expect([compiler, "-c", cli_program, "--help"], stdout=null)
+            assert(help.stdout.starts_with("usage: report [-h] --limit LIMIT\nList rows.\n"))
+            assert("-n, --limit LIMIT  Max rows\n" in help.stdout)
+            for argv, detail in [[[], "missing argument"], [["-x"], "unknown option"], [["--limit=x"], "invalid value"]] {
+                let result = expect([compiler, "-c", cli_program, ...argv], 2, "", "report: {detail}")
+                assert(result.stderr.starts_with("usage: report "))
+            }
+            """
+    }
+    test positions "Distinguish command text and stdin in error positions" {
+        script `
+            expect([compiler, "-c"], 2, "", "usage:")
+            expect([compiler, "-c", "println(1)\nlet = 0"], 1, "", "<command>:2:5")
+            expect([compiler, "-"], 1, "", "<stdin>:2:", {"input": "println(1)\nlet = 0"})
+            expect([compiler, "-"], 1, "", "<stdin>:1:", {"input": "1 / 0"})
+        `
+    }
+    test standalone "Resolve relative imports from stdin and protect source paths on build" {
+        script `
+            write_text("{root}/util.jhps", "pub let answer = 42")
+            let from_memory = 'import "util.jhps" { answer }; println(answer)'
+            expect([compiler, "-c", from_memory], 0, "42\n", "", {"cwd": root})
+            expect([compiler, "build", "-", "-o", "util.jhps"], 1, "", "output would replace an input file",
+                   {"cwd": root, "input": from_memory})
+            write_text(output, "replaceable")
+            expect([compiler, "build", "-", "-o", output], 0, "", "", {"cwd": root, "input": from_memory})
+            expect([output], 0, "42\n")
+            expect([compiler, "build", "-c", 'println("{args[0]}!")', "-o", output])
+            expect([output, "지후"], 0, "지후!\n")
+        `
+    }
+    test check "Check a shebang script without running its side effects" {
+        script """
+            write_text(data, "before")
+            write_text(script, `#!/usr/bin/env -S jihoop-script run
+            let path = args[0]
+            write_text(path, "after\n")
+            println(read_text(path).trim())
+            `)
+            expect([compiler, "check", script], 0, "", "")
+            assert(read_text(data) == "before")
+            expect([compiler, "run", script, "--", data], 0, "after\n", "")
+            assert(read_text(data) == "after\n")
+            """
+    }
+}
+
+group packages "Module identities, scoped dependencies and relocatable builds" {
+    before { use commands }
+    test aliases "Keep each dependency’s aliases local across Script and native imports" {
+        script """
+            // A dependency gets its own aliases, including in native imports.
+            let project = "{root}/app"
+            for folder in [project, "{project}/core", "{project}/other", "{project}/core/local"] {
+                if !exists(folder) { mkdir(folder) }
+            }
+            write_text("{project}/jihoop.jihoop", `package "scripts" { entry "entry.jhps" }
+            dep core path "core"
+            dep nums path "other"`)
+            write_text("{project}/core/jihoop.jihoop", 'dep nums path "local"')
+            write_text("{project}/core/local/value.jhps", "pub let number = 19")
+            write_text("{project}/other/value.jhps", "pub let number = 23")
+            write_text("{project}/core/add.jhps", `import "@nums/value.jhps" { number }
+            println("once")
+            pub fn add(n) { number + n }`)
+            write_text("{project}/entry.jhps", `import "@core/add.jhps" { add }
+            import "core/./add.jhps" { add as again }
+            import "@nums/value.jhps" { number }
+            println(again(number))`)
+            let local = {"cwd": project}
+            expect([compiler, "run", "--offline"], 0, "once\n42\n", "", local)
+            expect([compiler, "build", "--offline", "-o", output], 0, "", "", local)
+            expect([output], 0, "once\n42\n")
+            expect([compiler, "build", "-o", "core/local/value.jhps"], 1, "", "replace an input", local)
+            write_text("{project}/core/local/value.jhp", 'pub fn value() -> i64 { 19 }')
+            write_text("{project}/core/add.jhps", `import "@nums/value.jhp" { value }
+            pub fn add(n) { value() + n }`)
+            expect([compiler, "run", "--offline"], 0, "42\n", "", local)
+            expect([compiler, "check", "-c", 'import "@core/missing.jhps" { x }'], 1, "", "cannot open package", local)
+            expect([compiler, "check", "-c", 'import "@core/../entry.jhps" { x }'], 1, "", "expected @name/path", local)
+            expect([compiler, "check", "-c", 'import "@std/missing.jhps" { x }'], 1, "", "standard library file unavailable")
+            """
+    }
+    test installed "Report logical paths for files below JIHOOP_LIB" {
+        script """
+            let project = "{root}/app"
+            for folder in [project, "{project}/core", "{project}/other", "{project}/core/local"] {
+                if !exists(folder) { mkdir(folder) }
+            }
+            write_text("{project}/other/value.jhps", "pub let number = 23")
+            let installed = {"env": {"JIHOOP_LIB": project}}
+            expect([compiler, "-c", 'import "@other/value.jhps" { number }; println(number)'], 0, "23\n", "", installed)
+            write_text("{project}/other/details.jhps", 'pub fn cause() { throw "bad" }')
+            write_text("{project}/other/public.jhps", `import "./details.jhps" { cause }
+            pub fn invoke() { cause() }`)
+            let diagnose = `import "@other/public.jhps" as lib
+            try { lib.invoke() } catch err { println(err.file, err.trace[0].file, err.trace[1].file) }`
+            expect([compiler, "-c", diagnose], stdout="@other/details.jhps @other/public.jhps <command>\n",
+                   options=installed)
+            """
+    }
+    test prefix "Exclude the installation path from standalone bytecode" {
+        script `
+            // An installation prefix must never become part of Script bytecode.
+            let from_std = 'import "@std/statistics.jhps" as stats; println(stats.mean([1, 2]))'
+            let build_std = [compiler, "build", "-c", from_std, "-o", output]
+            expect(build_std)
+            let built_std = read_bytes(output)
+            expect(build_std, options={"env": {"JIHOOP_LIB": "{cwd()}/out/lib/."}})
+            assert(built_std == read_bytes(output) && b"@std/statistics.jhps" in built_std)
+        `
+    }
+    test cycle "Reject import cycles even through different relative paths" {
+        script """
+            let helper = "{root}/helper.jhps"
+            let second = "{root}/second.jhps"
+            write_text(second, `import "./helper.jhps" { state }
+            pub fn read() { state[0] }`)
+            write_text(script, 'import "helper.jhps" { f }; f()')
+            write_text(helper, 'import "second.jhps" { read }')
+            expect([compiler, "check", script], 1, "", "cyclic script import")
+            """
+    }
+    test trace "Keep the imported function’s file, line and column in errors" {
+        script """
+            let helper = "{root}/helper.jhps"
+            write_text(script, 'import "helper.jhps" { f }; f()')
+            write_text(helper, 'pub fn f() { 1 / 0 }')
+            expect([compiler, "run", script], 1, "", "helper.jhps:1:16: error: division by zero")
+            write_text(script, `import "helper.jhps" { f }
+            try { f() } catch err { println(err.file.ends_with("helper.jhps"), err.line, err.column, err.trace[0].line) }
+            `)
+            expect([compiler, "run", script], 0, "true 1 16 2\n", "")
+            """
+    }
+}
+
+group bridge "Native imports, public exports and standalone executables" {
+    before { use commands }
+    test aliases "Resolve a native function directly and through a Korean alias" {
+        run "-c" `import "examples/script/math.jhp" { square as 제곱 }; println(제곱(6))` stdout "36\n" stderr ""
+        run "-c" `import "examples/script/math.jhp" { square }; println(square(6))` stdout "36\n" stderr ""
+    }
+    test standalone "Initialize shared modules once, protect inputs and run after sources change" {
+        script """
+            let helper = "{root}/helper.jhps"
+            let second = "{root}/second.jhps"
+            let native = "{root}/native.jhp"
+            write_text(native, `pub fn pick(flag: bool, x: i64) -> i64 { if flag { x } else { 0 } }
+            pub fn record() {}
+            fn hidden() -> i64 { 42 }
+            pub fn pointer(p: *u8) -> i64 { 42 }
+            pub struct Argv { data: **u8, len: i64 }
+            pub fn impostor(args: Argv) -> i64 { args.len }
+            pub struct Link { address: *u8 }
+            pub fn link() -> Link { zeroed(Link) }
+            pub fn address() -> *u8 { null }
+            pub struct Nested { child: Link }
+            pub fn nested() -> Nested { zeroed(Nested) }
+            `)
+            write_text(helper, `import "native.jhp" { pick as select, record }
+            let private = 40
+            pub let state = [0]
+            pub fn get_value(n) { record(); select(true, private + n) }
+            state[0] += 1
+            println("init")
+            `)
+            write_text(second, `import "./helper.jhps" { state }
+            pub fn read() { state[0] }`)
+            write_text(script, `import "helper.jhps" { get_value as f, state }
+            import "second.jhps" { read }
+            import "./helper.jhps" as lib
+            let private = 0
+            lib.state[0] += 1
+            assert(state[0] == 2 && lib.get_value(n=2) == 42)
+            println(private, f(2), read(), args[0])
+            exit(7)
+            `)
+            expect([compiler, "check", script], 0, "", "")
+            expect([compiler, "run", script, "--", "a; b"], 7, "init\n0 42 2 a; b\n", "")
+            for path in [script, helper, second, native] {
+                expect([compiler, "build", script, "-o", path], 1, "", "replace an input")
+            }
+            expect([compiler, "build", "-O3", script, "-o", output], 0, "", "")
+            for input in [script, helper, second] { write_text(input, "bad") }
+            // The executable still works after all of its inputs have changed.
+            write_text(native, "bad")
+            expect([output, "a; b"], 7, "init\n0 42 2 a; b\n", "")
+            """
+    }
+    test exports "Check module privacy, argument names and immutable exports" {
+        script """
+            let helper = "{root}/helper.jhps"
+            let second = "{root}/second.jhps"
+            let native = "{root}/native.jhp"
+            write_text(native, `pub fn pick(flag: bool, x: i64) -> i64 { if flag { x } else { 0 } }
+            pub fn record() {}
+            fn hidden() -> i64 { 42 }
+            pub fn pointer(p: *u8) -> i64 { 42 }
+            pub struct Argv { data: **u8, len: i64 }
+            pub fn impostor(args: Argv) -> i64 { args.len }
+            pub struct Link { address: *u8 }
+            pub fn link() -> Link { zeroed(Link) }
+            pub fn address() -> *u8 { null }
+            pub struct Nested { child: Link }
+            pub fn nested() -> Nested { zeroed(Nested) }
+            `)
+            write_text(helper, `import "native.jhp" { pick as select, record }
+            let private = 40
+            pub let state = [0]
+            pub fn get_value(n) { record(); select(true, private + n) }
+            state[0] += 1
+            println("init")
+            `)
+            write_text(script, 'import "helper.jhps" { private }')
+            expect([compiler, "check", script], 1, "", "private script name")
+            for expr, message in [
+                ["lib.private", "private script name"], ["lib.missing", "unknown script export"],
+                ["lib.get_value()", "wrong number of arguments"], ["lib.get_value(x=2)", "unknown argument"],
+                ["lib.state = []", "cannot reassign"], ["lib", "expected a member of module"],
+            ] {
+                write_text(script, 'import "helper.jhps" as lib' + "\n" + expr)
+                expect([compiler, "check", script], 1, "", message)
+            }
+            """
+    }
+    test types "Reject private native symbols, pointers and incompatible record shapes" {
+        script """
+            let native = "{root}/native.jhp"
+            write_text(native, `pub fn pick(flag: bool, x: i64) -> i64 { if flag { x } else { 0 } }
+            pub fn record() {}
+            fn hidden() -> i64 { 42 }
+            pub fn pointer(p: *u8) -> i64 { 42 }
+            pub struct Argv { data: **u8, len: i64 }
+            pub fn impostor(args: Argv) -> i64 { args.len }
+            pub struct Link { address: *u8 }
+            pub fn link() -> Link { zeroed(Link) }
+            pub fn address() -> *u8 { null }
+            pub struct Nested { child: Link }
+            pub fn nested() -> Nested { zeroed(Nested) }
+            `)
+            write_text(script, 'import "native.jhp" as lib')
+            expect([compiler, "check", script], 1, "", "module aliases require a .jhps file")
+            write_text(script, 'import "native.jhp" { hidden }')
+            expect([compiler, "check", script], 1, "", "private")
+            for fn_name, problem in [["link", "record fields"], ["nested", "record fields"], ["address", "scalar record"]] {
+                write_text(script, 'import "native.jhp" { ' + fn_name + ' }')
+                expect([compiler, "check", script], 1, "", problem)
+            }
+            write_text(script, 'import "native.jhp" { pointer }')
+            expect([compiler, "check", script], 1, "", "i64, u8 or bool")
+            write_text(script, 'import "native.jhp" { impostor }')
+            expect([compiler, "check", script], 1, "", "@std/script/ffi.jhp")
+            """
+    }
+    test calls "Check native argument count, types, spreads and positional order" {
+        script """
+            let native = "{root}/native.jhp"
+            write_text(native, `pub fn pick(flag: bool, x: i64) -> i64 { if flag { x } else { 0 } }
+            pub fn record() {}
+            fn hidden() -> i64 { 42 }
+            pub fn pointer(p: *u8) -> i64 { 42 }
+            pub struct Argv { data: **u8, len: i64 }
+            pub fn impostor(args: Argv) -> i64 { args.len }
+            pub struct Link { address: *u8 }
+            pub fn link() -> Link { zeroed(Link) }
+            pub fn address() -> *u8 { null }
+            pub struct Nested { child: Link }
+            pub fn nested() -> Nested { zeroed(Nested) }
+            `)
+            write_text(script, 'import "native.jhp" { pick }; pick(flag=true, x=42)')
+            expect([compiler, "check", script], 1, "", "native calls accept positional arguments only")
+            write_text(script, 'import "native.jhp" { pick }; pick(0, 1)')
+            expect([compiler, "run", script], 1, "", "expected bool")
+            write_text(script, 'import "native.jhp" { pick }; println(pick(...[true, 42]))')
+            expect([compiler, "run", script], stdout="42\n")
+            write_text(script, 'import "native.jhp" { pick }; pick(...[true])')
+            expect([compiler, "run", script], 1, "", "wrong number of arguments")
+            write_text(script, "import 'native.jhp' {{ pick }}; pick(true)")
+            expect([compiler, "check", script], 1, "", "wrong number of arguments to pick")
+            """
+    }
+}

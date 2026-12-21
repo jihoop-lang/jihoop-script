@@ -4,9 +4,8 @@ set -eu
 cd "$(dirname "$0")/.."
 export LC_ALL=C
 umask 022
-./dev dist
-package=compiler
-. ./scripts/toolchain
+if [ -z "${JBUILD:-}" ]; then exec jbuild build site; fi
+compiler=${JIHOOP:?use jbuild build site}
 base=out/script-site
 mkdir -p "$base"
 work=$(mktemp -d "$base/build.XXXXXXXX")

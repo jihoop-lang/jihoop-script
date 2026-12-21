@@ -1,7 +1,7 @@
 // Shared by the CLI and REPL tests.
 import "@std/testing.jhps" { run_checked }
-pub let compiler = args[0]
-pub let work = args[1]
+pub let compiler = env("JIHOOP_SCRIPT")
+pub let work = env("JBUILD_TMP")
 
 pub fn expect(cmd, status = 0, stdout = "", diagnostic = "", options = null) {
     run_checked(cmd, options, status, stdout, diagnostic)

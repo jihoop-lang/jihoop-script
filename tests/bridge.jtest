@@ -1,0 +1,60 @@
+// Native imports load from the current directory. Cross builds import
+// these very same programs into one executable on all three hosts.
+group ffi "Script values across the Jihoop native bridge" {
+    before {
+        use runtime
+        cwd "tests"
+    }
+    each { run "run" "-c" "${source}" expect }
+
+    case records "Preserve field names and order and copy each returned record" """
+        import "bridge.jhp" { measure as sample }
+        let a = sample(255, -213)
+        assert(a == {"code": 255, "ok": true, "pool": 255, "signatures": 42})
+        assert(a.keys() == ["code", "ok", "pool", "signatures"])
+        a.code = 12
+        assert(sample(255, 0).code == 255 && !sample(0, 1).ok)
+        let native = sample
+        assert(native(...[1, -4]).signatures == -3)
+        """
+
+    case limits "Return the smallest i64 and a boolean in a generic pair" """
+        import "bridge.jhp" { limits }
+        assert(limits() == {"left": -9223372036854775808, "right": true})
+        """
+
+    case bytes "Check both byte boundaries and preserve native conversion errors when rethrown" """
+        import "bridge.jhp" { byte_identity }
+        assert(byte_identity(0) == 0 && byte_identity(255) == 255)
+        for n in [-1, 256] {
+            assert(try { byte_identity(n); false } catch e { "0 to 255" in e.message })
+        }
+        assert(try { byte_identity(true); false } catch e { "expected int" in e.message })
+        let failure = try { byte_identity(256) } catch err { err }
+        assert(try { throw failure } catch err { err == failure })
+        """
+
+    case argv "Copy repeated and empty arguments and reject invalid lists and embedded NULs" """
+        import "bridge.jhp" { inputs }
+        let word = "x'\n한 글"
+        let words = [word, word, ""]
+        let invoke = inputs
+        assert(invoke(...[word, 120, words, []]))
+        assert(word == "x'\n한 글" && words == [word, word, ""])
+        for bad, message in [["bad", "expected list"], [[null], "expected str"], [["ok", "a\0b"], "NUL"]] {
+            assert(try { inputs(word, 120, bad, []); false } catch e { message in e.message })
+        }
+        """
+
+    case strings "Accept empty C strings and reject byte strings and embedded NULs" """
+        import "bridge.jhp" { empty_string }
+        assert(empty_string("") && !empty_string("x'\n한 글"))
+        assert(try { empty_string(b""); false } catch e { "expected str" in e.message })
+        assert(try { empty_string("a\0b"); false } catch e { "NUL" in e.message })
+        """
+
+    case split "Split Unicode text and binary data on their first delimiter" """
+        assert("한::두::세".split_once("::") == ["한", "두::세"])
+        assert(b"\xff\0".split_once(b"\0") == [b"\xff", b""])
+        """
+}

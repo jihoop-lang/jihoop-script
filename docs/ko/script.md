@@ -3,9 +3,13 @@
 Jihoop Script는 자동화와 데이터 처리를 위한 동적 타입 언어입니다. `.jhps` 파일을
 첫 줄부터 실행하며 `.jhp` 파일의 공개 함수를 호출할 수 있습니다. 컴파일러와
 런타임 모두 Jihoop으로 작성했습니다. [설치 안내](https://jihoop-lang.github.io/jihoop-script/#install)를 따라
-`jihoop-script`를 설치하세요. 소스에서 시작한다면 저장소 최상위에서 `./dev`를 실행하고
+`jihoop-script`를 설치하세요. 소스에서 시작한다면 저장소 최상위에서 `jbuild build`를 실행하고
 `export PATH="$PWD/out:$PATH"`로 명령을 등록하세요. `examples/` 아래의 파일은
 이 저장소에서 찾을 수 있습니다.
+
+[테스트 계획](../../build.jbuild)에 등록된 검사와 파일 위치는 `jbuild test --list`로 확인합니다.
+`jbuild test --show language/argv`로 준비 과정과 기대 결과를 읽은 뒤
+`jbuild test language/argv`로 한 항목을, `jbuild test language`로 묶음을 실행하세요.
 
 웹 안내서에서는 `jhps` 예제를 고치고 Ctrl+Enter나 Cmd+Enter로 실행해 보세요.
 각 예제는 새 작업 공간에서 실행되며 인자로 `red blue red`를 받습니다.
@@ -586,9 +590,14 @@ println(json_stringify({"total": total}))  // {"total":42}
 하위 디렉터리를 만들었다면 반환하기 전에 직접 지우세요. 두 함수 모두 성공하면
 콜백의 결과를 반환합니다.
 
-이 저장소에서 `./dev test`를 실행하면 [명령줄 테스트](../../tests/script_cli.jhps)가
+`check_linux_image(data, target)`은 Jihoop Linux 실행 파일의 대상 아키텍처와
+정적 세그먼트, 진입점, 파일 범위, 정렬을 검사합니다. 컴파일 결과를 비교할 수
+있도록 원본 바이트열을 그대로 반환합니다.
+
+이 저장소에서 `jbuild test --list`로 전체 목록을 보거나 `jbuild test --show cli/trace`로
+한 사례를 읽을 수 있습니다. `jbuild test cli`를 실행하면 [명령줄 테스트](../../tests/cli.jtest)가
 별도 프로세스로 컴파일러를 실행해 표준 출력과 진단을 확인합니다.
-[libmath의 Writer 테스트](https://github.com/jihoop-lang/libmath/blob/main/tests/monad.jhps)는
+[libmath의 Writer 테스트](https://github.com/jihoop-lang/libmath/blob/main/tests/generators.jtest)는
 같은 방식으로 증명을 자동으로 생성하고 검사합니다.
 
 ## 명령줄 인자
@@ -841,7 +850,9 @@ NUL로 끝나는 복사본을, `len`에 UTF-8 바이트 수를 담습니다. `Ar
 선언 순서대로 담은 새 딕셔너리를 받습니다. 예를 들어 `i64` 필드 둘과 `bool`
 필드 하나를 가진 `Pipe`의 결과는 `pair.read_fd`, `pair.write_fd`, `pair.open`으로
 읽습니다. 컴파일러는 포인터, 중첩 레코드, 합 타입 필드를 거부합니다.
-[네이티브 선언](../../tests/bridge.jhp)과 [Script 예제](../../tests/bridge.jhps)를 참고하세요.
+[네이티브 선언](../../tests/bridge.jhp)과 [Script 예제](../../tests/bridge.jtest)를 참고하세요.
+`jbuild test ffi`로 예제를 모두 실행하거나 `jbuild test --show ffi/argv`로
+인자 목록을 넘기는 예제만 살펴볼 수 있습니다.
 
 ```jhps
 import "math.jhp" { square, even }

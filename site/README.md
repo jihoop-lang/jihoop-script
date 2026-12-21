@@ -13,10 +13,7 @@ recorded in the lock files. `JIHOOP` selects an existing compiler and
 `FOLIO_DIR` selects a local Folio checkout.
 
 ```sh
-./site/build
-out/jihoop-script site/builder/test.jhps
-./tests/install
-node tests/playground.mjs
+jbuild test site
 # Install the current Folio CLI with jpm install folio to preview the site.
 FOLIO_PORT=4178 folio serve out/script-site/dist
 ```
@@ -26,12 +23,14 @@ Open [the preview](http://127.0.0.1:4178/). The
 the contents of `out/script-site/dist/` on `main`. Keep asset URLs relative
 to support the `/jihoop-script/` deployment path.
 
-To test with Chrome, run the following commands in another terminal.
+For a browser check, use a current Folio CLI, Playwright and Chrome.
 Set `CHROME` to a Chromium binary or `BASE` to a different URL ending in `/`.
+
+`jbuild test browser` starts a temporary Folio server and closes it when the check finishes.
 
 ```sh
 npm install --prefix out/browser --no-save playwright-core
-NODE_PATH="$PWD/out/browser/node_modules" node tests/browser.mjs
+NODE_PATH="$PWD/out/browser/node_modules" jbuild test browser
 ```
 
 ## Edit the manual and playground

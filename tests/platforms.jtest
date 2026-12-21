@@ -1,0 +1,131 @@
+group signatures "Builtin name, arity and ABI compatibility" {
+    before { needs build }
+    test slots "Map direct and indirect keyword arguments to unique parameter slots" {
+        env "JIHOOP_LIB" "${root}/out/lib"
+        exec "${jihoop}" "run" "--offline" "tests/signatures.jhp"
+    }
+    test version "Refuse a standalone runtime with mismatched builtin signatures" {
+        exec "cp" "-R" "out/lib" "${tmp}/lib"
+        exec "sed" "-i" `s/define(b, "len",/define(b, "old_len",/` "${tmp}/lib/std/script/signatures.jhp"
+        env "JIHOOP_LIB" "${tmp}/lib"
+        run "build" "--offline" "-c" `println("unreachable")` "-o" "${tmp}/mismatch"
+        exec "${tmp}/mismatch" status 1 stdout "" diagnostic "incompatible builtin signatures"
+    }
+}
+
+group git "Local Git imports and checkout boundaries" {
+    before {
+        needs build
+        cwd "${tmp}"
+        exec "git" "init" "-q" "-b" "main" "dep"
+        exec "mkdir" "dep/src" "app"
+        write "dep/src/answer.jhp" `pub fn answer() -> i64 { 42 }`
+        write "dep/src/answer.jhps" `import "answer.jhp" { answer }
+pub fn read() { answer() }`
+        write "dep/src/script.jhps" `import "../../outside.jhps" { outside }
+pub fn read() { outside() }`
+        write "dep/src/native.jhps" `import "../../outside.jhp" { outside }
+pub fn read() { outside() }`
+        exec "git" "-C" "dep" "add" "src"
+        exec "git" "-C" "dep" "-c" "user.name=Test" "-c" "user.email=test@example.invalid" "-c" "commit.gpgSign=false" "commit" "-qm" "fixture"
+        env "JIHOOP_SCRIPT" "${bin}"
+        script `write_text("app/jihoop.jihoop", 'dep c git "file://' + cwd() + '/dep" branch "main"')`
+        cwd "${tmp}/app"
+        run "-c" `import "@c/src/answer.jhps" { read }; println(read())` stdout "42\n" diagnostic "fetching c"
+    }
+    test offline "Lock the fetched revision and call a native import with an empty PATH" {
+        script `import "@std/testing.jhps" { run_checked }
+let revision = run_checked(["git", "-C", "../dep", "rev-parse", "HEAD"]).stdout.trim()
+assert(revision in read_text("jihoop.lock"))`
+        env "PATH" ""
+        run "run" "--offline" "-c" `import "@c/src/answer.jhps" { read }; println(read())` stdout "42\n" stderr ""
+    }
+    test script "Reject a relative Script import outside the checkout" {
+        run "check" "--offline" "-c" `import "@c/src/script.jhps" { read }` status 1 diagnostic "inside its Git checkout"
+    }
+    test native "Reject a relative native import outside the checkout" {
+        run "check" "--offline" "-c" `import "@c/src/native.jhps" { read }` status 1 diagnostic "inside its Git checkout"
+    }
+}
+
+group cross "Three compiler hosts with Node and QEMU" optional {
+    before {
+        needs dist
+        env "JIHOOP_SCRIPT" "${bin}"
+        env "NODE_NO_WARNINGS" "1"
+        exec "cp" "-R" "out/lib" "docs" "examples/script" "${tmp}/"
+        prelude `import "testing/hosts.jhps" { compiler, hosts, compare_images }`
+    }
+    test split "Bind named arguments and split Unicode strings and bytes on every host" {
+        script """
+            for machine in hosts {
+                compiler(machine, ["-c", `let cut = split_once
+                assert(cut(separator="::", text="가::나::다") == ["가", "나::다"])
+                assert(b"x".split_once(b"y") == [b"x", null])`])
+            }
+            """
+    }
+    test manual "Read exactly the checked-in manual on every host" {
+        script `for machine in hosts { assert(compiler(machine, ["doc", "script"]) == read_text("docs/script.md")) }`
+    }
+    test csv "Import the CSV library on every host" {
+        script `
+            let code = 'import "@std/csv.jhps" { csv_parse }; println(csv_parse("one,42")[0][1])'
+            for machine in hosts { assert(compiler(machine, ["-c", code]) == "42\n") }
+        `
+    }
+    test direct "Run the pipeline offline on each compiler host" {
+        script `
+            for machine in hosts {
+                assert(compiler(machine, ["run", "--offline", "script/pipeline.jhps"]) == "20\n")
+            }
+        `
+    }
+    test pipeline "Match pipeline images from nine host and target pairs and compare their output" {
+        script `compare_images("pipeline")`
+    }
+    test native "Match native imports and output for all nine compiler and target pairs" {
+        script `compare_images("native")`
+    }
+    test sales "Match the standalone CSV report on both Linux targets and WASI" {
+        script `compare_images("sales")`
+    }
+    test bridge "Compare record, byte and argv bridge behavior in standalone builds" {
+        exec "cp" "tests/bridge.jhp" "${tmp}/script/"
+        script """
+            import "@std/testing.jhps" { run_checked }
+            let rows = json_parse(run_checked([env("JBUILD"), "test", "--json", "ffi"]).stdout)
+            let dir = env("JBUILD_TMP") + "/script"
+            let imports = []
+            for i, row in enumerate(rows) {
+                write_text("{dir}/case{i}.jhps", row.source + "\nprintln(\"{row.id}\")")
+                imports.push("import \"case{i}.jhps\" as check{i}")
+            }
+            write_text("{dir}/bridge.jhps", join(imports, "\n") + '\nwrite_fd(1, b"bridge ok\\n")')
+            let output = join([row.id + "\n" for row in rows], "") + "bridge ok\n"
+            assert(compare_images("bridge") == bytes(output))
+            """
+    }
+}
+
+group site "Website, installers and playground with Node" optional {
+    before { needs site }
+    test manual "Verify both manuals, API links and search" {
+        run "site/builder/test.jhps"
+    }
+    test installer "Check local installs, failed upgrades and offline use" {
+        run "testing/installer.jhps" "${tmp}"
+    }
+    test playground "Execute the examples and manual excerpts in the WASI worker" {
+        exec "node" "tests/playground.mjs"
+    }
+}
+
+group browser "Local Folio preview with Playwright and Chrome" optional {
+    test examples "Check navigation and run Script examples on desktop and mobile" {
+        needs site
+        env "PATH" "${root}/../folio/out:${path}"
+        env "FOLIO_PORT" "0"
+        exec "folio" "serve" "out/script-site/dist" "--" "node" "tests/browser.mjs" timeout 180
+    }
+}

@@ -1,0 +1,532 @@
+group support "Cleanup, subprocess assertions and binary image checks" {
+    before {
+        use runtime
+        prelude `import "testing/commands.jhps" { compiler, work, expect }
+        import "@std/testing.jhps" { run_checked, with_cleanup, with_tempdir }`
+    }
+    test cleanup "Run releases once in reverse order and retain the first failure" {
+        script `
+            let events = []
+            var escaped = null
+            let value = with_cleanup(fn(defer) {
+                escaped = defer
+                defer(push, events, "first")
+                let early = defer(push, events, "early")
+                defer(push, events, "last")
+                early()
+                early()
+                42
+            })
+            assert(value == 42 && events == ["early", "last", "first"])
+            assert(try { escaped(println); false } catch e { "scope has ended" in e.message })
+            fn failed_release() { throw "release failed" }
+            for body_error in [false, true] {
+                let caught = try {
+                    with_cleanup(fn(defer) {
+                        defer(push, events, "still released")
+                        defer(failed_release)
+                        if body_error { throw "body failed" }
+                    })
+                } catch e { e }
+                assert(caught.message == if body_error { "body failed" } else { "release failed" })
+                assert(events.pop() == "still released")
+            }
+        `
+    }
+    test tempdir "Remove temporary and hidden files even after exceptions" {
+        script `
+            var scratch = ""
+            fn use_dir(dir) {
+                scratch = dir
+                write_text(dir + "/file", "ok")
+                write_bytes(dir + "/.hidden", b"")
+                read_text(dir + "/file")
+            }
+            assert(with_tempdir(use_dir, work) == "ok" && !exists(scratch))
+            assert(try { with_tempdir(fn(d) { use_dir(d); throw "fail" }, work); false }
+                   catch err { err.message == "fail" && !exists(scratch) })
+        `
+    }
+    test descriptor "Read binary stdin including NUL and echo it without decoding" {
+        script """
+            let roundtrip = `let first = read_fd(timeout_ms=1000, count=2, fd=0)
+            assert(first == b"\xff\0")
+            write_fd(data=first, fd=1)
+            write_fd(1, read_fd(0, 64, null))
+            assert(read_fd(0, 1, 0) == b"")`
+            let payload = b"\xff\0tail"
+            run_checked([compiler, "-c", roundtrip], {"input":payload, "binary":true}, stdout=payload, diagnostic="")
+            """
+    }
+    test commands "Check binary stdout, diagnostics and nonzero exits without mutating options" {
+        script """
+            let child = [compiler, "-c", `print("지후"); eprintln("bad item"); exit(3)`]
+            let binary = {"binary": true, "cwd": work, "timeout_ms": 5000}
+            let failed = run_checked(child, binary, status=3, stdout="지후", diagnostic=b"item")
+            assert(failed.stderr == b"bad item\n" && failed.stdout == bytes("지후"))
+            assert(binary == {"binary": true, "cwd": work, "timeout_ms": 5000})
+            assert(run_checked(child, status=null, diagnostic="bad").status == 3)
+            assert(run_checked([compiler, "-c", "write_stdout(b'\\xff')"], binary,
+                               stdout=b"\xff", diagnostic="").stdout == b"\xff")
+            """
+    }
+    test failure "Show mismatched status, stream details and bounded previews" {
+        script """
+            let child = [compiler, "-c", `print("지후"); eprintln("bad item"); exit(3)`]
+            for status, output, error, message in [[0, null, null, "expected status 0"],
+                    [3, "", null, "expected stdout"], [3, null, "", "expected empty stderr"],
+                    [3, null, "wrong", "expected diagnostic"]] {
+                assert(try { run_checked(child, null, status, output, error); false } catch e {
+                    message in e.message && "exited with 3" in e.message && "지후" in e.message
+                })
+            }
+            assert(try { run_checked([compiler, "--version"], status=null); false } catch e {
+                "nonzero" in e.message
+            })
+            assert(try { run_checked([compiler, "-c", 'print("x" * 5000 + str(20+22))'], stdout=""); false } catch e {
+                "5002 total" in e.message && "42" in e.message && len(e.message) < 1500
+            })
+            """
+    }
+    test size-cli "Require valid paths and options for the size report" {
+        script `
+            let report = [compiler, "bench/code_size.jhps"]
+            assert("--current" in expect([...report, "-h"], stdout=null).stdout)
+            expect(report, 2, "", "missing argument PREVIOUS")
+            expect([...report, "before", "--current="], 2, "", "expected a path")
+            expect([...report, "--other"], 2, "", "unknown option")
+        `
+    }
+    test images "Measure three targets and reject incorrect machines, headers and truncated segments" {
+        script `
+            import "bench/image.jhps" { code_bytes }
+            import "@std/testing.jhps" { image_code_size, check_linux_image }
+            let root = work
+            let output = "{root}/script program"
+            let empty_program = "{root}/empty main.jhp"
+            write_text(empty_program, 'fn main() -> i64 { 0 }')
+            for target in ["x86_64", "aarch64", "wasm32"] {
+                let size = code_bytes(compiler, empty_program, target, output)
+                assert(size > 0 && (size == file_size(output)) == (target == "wasm32"))
+                let image = read_bytes(output)
+                let other = if target == "x86_64" { "aarch64" } else { "x86_64" }
+                assert(try { image_code_size(image, other); false } catch e { "ELF" in e.message })
+                if target != "wasm32" {
+                    assert(check_linux_image(image, target) == image)
+                    assert(try { check_linux_image(image, other); false } catch e { "ELF" in e.message })
+                    assert(try { check_linux_image(image[:-1], target); false } catch e { "extent" in e.message })
+                    let bad = image[:24] + bytes(8) + image[32:]
+                    assert(try { check_linux_image(bad, target); false } catch e { "entry" in e.message })
+                    assert(try { image_code_size(image[:64], target); false } catch e { "table" in e.message })
+                    assert(try { image_code_size(image[:-1], target); false } catch e { "segment" in e.message })
+                }
+            }
+            assert(try { image_code_size(b"\0asm", "wasm32"); false } catch e { "Wasm" in e.message })
+            assert(try { image_code_size(b"", "unknown"); false } catch e { "unknown" in e.message })
+        `
+    }
+}
+
+group repl "Persistent sessions and module state" {
+    before {
+        use runtime
+        prelude `import "testing/commands.jhps" { compiler, work, expect }`
+    }
+    test recover "Resume expressions and generators after parse errors and division by zero" {
+        script """
+            let session = `var x = 20
+            fn add(n) {
+                x += n
+                x
+            }
+            add(1)
+            let broken =
+            1 / 0
+            let broken = add(21)
+            broken
+            let 값 = [broken, 8]
+            sum(값)
+            fn 순서() { yield 3; yield 7 }
+            let 흐름 = 순서()
+            next(흐름)
+            next(흐름)
+            next(흐름, 11)
+            :quit
+            `
+            let repl = expect([compiler, "repl"], 0, "21\n42\n50\n3\n7\n11\n", "expected an expression", {"input": session})
+            assert("division by zero" in repl.stderr)
+            """
+    }
+    test imports "Retry failed initializers once and retain successful imports" {
+        script """
+            write_text("{work}/state.jhps", `println("init")
+            12345
+            var n = 0
+            pub fn count(step = 1) { n += step; n }
+            pub fn current() { n }`)
+            write_text("{work}/retry.jhps", `if !exists("ready") { throw "not ready" }
+            pub let answer = 42`)
+            let modules = `import "state.jhps" { count }
+            count(step=2)
+            import "retry.jhps" { answer }
+            write_text("ready", "yes")
+            import "retry.jhps" { answer }
+            answer
+            import "./state.jhps" { current }
+            current()
+            import "@std/statistics.jhps" as stats
+            import "@std/csv.jhps" { csv_records }
+            let rows = csv_records("name,n\na,10\nb,14")
+            stats.mean([int(row.n) for row in rows])
+            import "missing.jhp" { unavailable }
+            count()
+            :quit
+            `
+            let loaded = expect([compiler, "repl"], 0, "init\n2\n42\n2\n12.0\n3\n", "not ready",
+                                {"input": modules, "cwd": work})
+            assert("native imports require run or build" in loaded.stderr)
+            """
+    }
+}
+
+group examples "Example programs and the bilingual manual" {
+    before { use commands }
+    test ranking "Count Korean and case-insensitive English tokens" {
+        run "run" "examples/script/top.jhps" "--" "2"
+            stdin "Blue 봄 BLUE\n봄  봄 여름" stdout "봄 3\nblue 2\n" stderr ""
+    }
+    test unicode "Fold German and Greek case before ranking" {
+        run "examples/script/top.jhps"
+            stdin "Straße STRASSE straße\nΟΣ ος" stdout "strasse 3\nοσ 2\n" stderr ""
+    }
+    test jsonl "Report rejected lines identically for stdin and a file" {
+        script """
+            let work = root
+            let orders = `{"quantity": 12}
+            bad
+            {"quantity": -1}
+            {"quantity": 30}`
+            let parsed = expect([compiler, "run", "examples/script/jsonl.jhps"], 0,
+                                '{"total":42,"skipped":2}\n', "line 2:", {"input": orders})
+            assert(parsed.stderr == "line 2: expected JSON value\nline 3: negative quantity\n")
+            let order_path = "{work}/orders.jsonl"
+            write_text(order_path, orders)
+            let from_file = expect([compiler, "examples/script/jsonl.jhps", order_path], 0,
+                                   parsed.stdout, "line 2:")
+            assert(from_file.stderr == parsed.stderr)
+            """
+    }
+    test sales "Combine sales from stdin and a file and validate limits and help" {
+        script `
+            let sales = [compiler, "examples/script/sales.jhps"]
+            let orders = "{root}/매출 1.csv"
+            let header = "product,quantity,price\r\n"
+            write_text(orders, header + "책,2,1000\r\n연필,3,800\r\n")
+            expect([...sales, "--top", "1", "--json"], stdout='{"products":{"노트, A5":10500},"total":12900}\n')
+            expect([...sales, "-jn1", orders, "-"], stdout='{"products":{"책":3000},"total":5400}\n',
+                   options={"input": header + "책,1,1000\r\n"})
+            expect([...sales, "--top=0", orders], stdout="합계  4,400원\n")
+            expect([...sales, "--top=-1"], 2, "", "nonnegative limit")
+            expect([...sales, "-x"], 2, "", "unknown option")
+            assert("CSV files or - for stdin" in expect([...sales, "--help"], stdout=null).stdout)
+            expect([...sales, "-j", "-"], stdout='{"products":{"A\\r\\nB":600},"total":600}\n',
+                   options={"input": header + '"A\r\nB",3,200\r\n'})
+        `
+    }
+    test shell "Emit tab-delimited jsh settings and reject embedded newlines" {
+        run "-c" `import "@std/jsh.jhps" as jsh
+jsh.bind_alt("g", "git status")
+jsh.command("jp", "/tmp/jp.jhps")
+jsh.pipefail(true)` stdout "bind\tg\tgit status\ncommand\tjp\t/tmp/jp.jhps\noption\tpipefail\ton\n" stderr ""
+        run "-c" `import "@std/jsh.jhps" as jsh
+jsh.export_var("X", "a\nb")` status 1 stdout "" diagnostic "invalid jsh field"
+    }
+    test manual "Execute every published example and compare English and Korean source" {
+        script """
+            // Run the actual manual programs, keeping the examples in both languages
+            // in sync. The last three blocks are a library, its client and a native call.
+            fn snippets(path) {
+                let parts = read_text(path).split("```jhps\n")
+                let blocks = []
+                for i in range(1, len(parts)) { push(blocks, parts[i].split_once("```")[0]) }
+                blocks
+            }
+            let blocks = snippets("docs/script.md")
+            assert(blocks == snippets("docs/ko/script.md"))
+            let answers = json_parse(read_text("tests/script_examples.json"))
+            assert(len(answers) == len(blocks))
+            assert(blocks[-3] == read_text("examples/script/scores.jhps"))
+            write_text("{root}/math.jhp", read_text("examples/script/math.jhp"))
+            for i in range(len(blocks)) {
+                if i == len(blocks) - 3 { write_text("{root}/scores.jhps", blocks[i]) }
+                write_text(script, blocks[i])
+                expect([compiler, "run", script, "--", "red", "blue", "red"], 0, answers[i], "")
+            }
+            """
+    }
+}
+
+group io "Filesystem, streams and child processes" {
+    before {
+        use runtime
+        prelude `import "testing/commands.jhps" { compiler, work as root, expect }
+        import "@std/path.jhps" as paths
+        import "@std/csv.jhps" as csv
+        import "@std/datetime.jhps" as dt
+        import "@std/itertools.jhps" as it
+        let script = "{root}/program with spaces.jhps"
+        let output = "{root}/script program"
+        let data = "{root}/한글.txt"
+        let orders = "{root}/매출 1.csv"`
+    }
+    test csv "Preserve quoted multiline records and report malformed streaming input" {
+        script `
+            let complex_name = '품명,\n"대"\r\n' + ("봄" * 3000) + "\n끝"
+            let csv_data = csv.csv_stringify([["name","price"], [], [complex_name,"10"], ["", "20"]])
+            write_text(orders, csv_data)
+            let streamed = csv.csv_records(lines(orders, keepends=true))
+            assert(streamed == [{"name":complex_name, "price":"10"}, {"name":"", "price":"20"}])
+            assert(list(csv.csv_dicts(lines(orders, keepends=true))) == streamed)
+            assert(csv.csv_parse(lines(orders)) == csv.csv_parse(csv_data.replace("\r\n", "\n")))
+            write_text(orders, 'x,y\n\n"a\nb",3\n"unfinished\n')
+            let partial_csv = csv.csv_dicts(lines(orders))
+            assert(next(partial_csv) == {"x":"a\nb","y":"3"})
+            close(partial_csv)
+            assert(list(partial_csv) == [])
+            assert(try { csv.csv_records(lines(orders)); false } catch e { "CSV record 4:" in e.message })
+        `
+    }
+    test files "List hidden and Unicode names and reject incorrect file types" {
+        script `
+            assert("tests" in listdir() && is_dir("tests") && !is_file("tests"))
+            assert(is_file("{cwd()}/tests/language.jtest") && !is_link(root))
+            let dir = "{root}/test directory"
+            if !exists(dir) { mkdir(dir) }
+            assert(is_dir(dir) && !exists("{dir}/absent"))
+            write_text("{dir}/한글", "영어 abc")
+            write_text("{dir}/.dotfile", "")
+            assert(listdir(dir).sorted() == [".dotfile", "한글"])
+            assert(file_size("{dir}/한글") == 10 && file_size("{dir}/.dotfile") == 0)
+            assert(try { mkdir(dir); false } catch e { "cannot create directory" in e.message })
+            assert(try { listdir("{dir}/한글"); false } catch e { "expected directory" in e.message })
+        `
+    }
+    test atomic "Keep the original file after a generator, type or process failure" {
+        script """
+            let dir = "{root}/test directory"
+            if !exists(dir) { mkdir(dir) }
+            let first = tempdir(dir)
+            let spare = tempdir(dir)
+            assert(first != spare && is_dir(first) && is_dir(spare))
+            let path = "{first}/data"
+            write_text(path, "keep")
+            assert(try { rmdir(first); false } catch e { "cannot remove" in e.message })
+            assert(try { unlink(first); false } catch e { "cannot remove" in e.message })
+            assert(read_text(path) == "keep")
+            // Output becomes visible only when a generator finishes successfully.
+            fn interrupted() { yield "a" * 9000; throw "bad input" }
+            assert(try { write_text(path, interrupted()); false } catch e { e.message == "bad input" })
+            let invalid = iter(["partial", 1, "tail"])
+            assert(try { write_text(path, invalid); false } catch e { "expected str" in e.message })
+            assert(next(invalid) == "tail")
+            assert(try { write_bytes(path, iter([b"partial", "text"])); false } catch e { "bytes" in e.message })
+            expect([compiler, "-c", `fn chunks() { yield "before"; exit(7) }
+            write_text(args[0], chunks())`, path], 7)
+            assert(listdir(first) == ["data"] && read_text(path) == "keep")
+            """
+    }
+    test chunks "Stream text and binary chunks, replace a CSV in place and remove temporary files" {
+        script `
+            let dir = "{root}/test directory"
+            if !exists(dir) { mkdir(dir) }
+            let first = tempdir(dir)
+            let spare = tempdir(dir)
+            assert(first != spare && is_dir(first) && is_dir(spare))
+            let path = "{first}/data"
+            write_text(path, "keep")
+            let chunks = ["봄", "", "a"*8191, "b"*8192, "c"*8193, "\0"]
+            write_text(text=iter(chunks), path=path)
+            assert(read_text(path) == join(chunks, ""))
+            write_bytes(data=(bytes(chunk) for chunk in chunks), path=path)
+            assert(read_bytes(path) == bytes(join(chunks,"")))
+            write_text(path, iter([]))
+            assert(file_size(path) == 0)
+            write_text(path, csv.csv_lines(([i, "둘,\n셋"] for i in range(3000))))
+            let records = csv.csv_rows(lines(path, keepends=true))
+            let beginning, ..._, end = records
+            assert(beginning == ["0","둘,\n셋"] && end == ["2999","둘,\n셋"])
+            write_text(path, ("{line}\n" for line in lines(path)))
+            assert(sum(1 for line in lines(path)) == 6000)
+            unlink(path)
+            rmdir(first)
+            rmdir(spare)
+            assert(!exists(first) && !exists(spare))
+            assert(try { tempdir(""); false } catch e { "empty" in e.message })
+        `
+    }
+    test glob "Match recursive globs with Unicode, dotfile and character class rules" {
+        script `
+            let dir = "{root}/test directory"
+            if !exists(dir) { mkdir(dir) }
+            let tree = tempdir(dir)
+            mkdir("{tree}/하위")
+            for name in [".hidden", "first.txt", "하위/a.txt", "하위/봄.txt", "하위/b.csv"] {
+                write_text("{tree}/{name}", "")
+            }
+            assert(paths.files(tree, recursive=false) == ["{tree}/.hidden", "{tree}/first.txt"])
+            assert(paths.glob("**/**/?.txt", tree) == ["{tree}/하위/a.txt", "{tree}/하위/봄.txt"])
+            assert(paths.glob("**/[a-z].*", tree) == ["{tree}/하위/a.txt", "{tree}/하위/b.csv"])
+            assert(paths.glob("*", tree) == ["{tree}/first.txt"])
+            assert(paths.glob("*", tree, hidden=true) == paths.files(tree, recursive=false))
+            assert(paths.relative(paths.absolute("tests/language.jtest")) == "tests/language.jtest")
+            for file in paths.files(tree) { unlink(file) }
+            rmdir("{tree}/하위")
+            rmdir(tree)
+        `
+    }
+    test lines "Split CRLF and multibyte text across buffers and iterate a file more than once" {
+        script `
+            // The first CRLF and the multibyte character cross read boundaries.
+            let long_line = "a" * 8191
+            let split_pair = "b" * 8190 + "🌱"
+            let last_line = "지후\0" * 4000
+            let input_lines = "{root}/lines.txt"
+            let source = lines(path=input_lines)
+            write_text(input_lines, long_line + "\r\n" + split_pair + "\n\n" + last_line)
+            assert(list(source) == [long_line, split_pair, "", last_line])
+            assert(list(lines(input_lines, keepends=true)) == [long_line + "\r\n", split_pair + "\n", "\n", last_line])
+            assert(min(source, key=len) == "" && max(source, key=len) == last_line)
+            write_text(input_lines, "")
+            assert(list(source) == [] && !any(source))
+            write_text(input_lines, "one\ntwo\n")
+            let row1, ...between, row2 = source
+            assert([row1, between, row2] == ["one", [], "two"])
+            assert(["begin", ...source, "end"] == ["begin","one","two","end"])
+            expect([compiler, "-c", "let a,b=lines(); println(b,a)"], stdout="two one\n",
+                   options={"input":"one\ntwo"})
+            expect([compiler, "-c", "println(...lines())"], stdout="one two\n", options={"input":"one\ntwo\n"})
+            assert([x + y for x in source for y in source] == ["oneone","onetwo","twoone","twotwo"])
+        `
+    }
+    test descriptors "Close suspended streams and isolate file descriptors across children" {
+        script `
+            let input_lines = "{root}/lines.txt"
+            let source = lines(path=input_lines)
+            write_text(input_lines, "one\ntwo\n")
+            let descriptors = [compiler, "-c", "println(sorted(listdir('/proc/self/fd')))"]
+            let inherited = if is_dir("/proc/self/fd") { expect(descriptors, stdout=null).stdout } else { null }
+            fn stream_with_child() {
+                yield "one"
+                if inherited != null { expect(descriptors, stdout=inherited) }
+                write_bytes(data, iter([b"\xff", b"\0"]))
+                yield "two"
+            }
+            write_text(orders, stream_with_child())
+            assert(read_text(orders) == "onetwo" && read_bytes(data) == b"\xff\0")
+            fn product_lines() { for x in source { for y in source { yield x + y } } }
+            let stream_a, stream_b = product_lines(), product_lines()
+            assert(next(stream_a) == "oneone" && next(stream_b) == "oneone")
+            // Discarding temporary generators should not exhaust file descriptors.
+            for i in range(100) { for item in product_lines() { break } }
+            assert(next(stream_b) == "onetwo")
+            stream_b.close()
+            assert(next(stream_b, null) == null && list(stream_a) == ["onetwo", "twoone", "twotwo"])
+            let paused = iter(source)
+            assert(next(paused) == "one")
+            if inherited != null { expect(descriptors, stdout=inherited) }
+            assert(next(paused) == "two")
+            close(paused)
+            fn relay(input) { yield from input }
+            let reader = relay(source)
+            let wrapper = relay(reader)
+            assert(next(wrapper) == "one")
+            close(wrapper)
+            assert(next(reader, null) == null)
+            assert(sum(len(s) for s in lines(input_lines)) == 6)
+            assert(list(it.enumerate(source, 1)) == [[1,"one"],[2,"two"]])
+        `
+    }
+    test early "Release streams on break, return and exceptions and stop before invalid text" {
+        script `
+            let input_lines = "{root}/lines.txt"
+            let source = lines(path=input_lines)
+            write_text(input_lines, "one\ntwo\n")
+            fn head(xs) { for x in xs { return x } }
+            for line in source {
+                // A stream ends on break, return and exception, even in nested loops.
+                for i in range(40) {
+                    assert(head(source) == "one")
+                    for inner in source { break }
+                    assert(try { for inner in source { throw inner }; false } catch e { e.message == "one" })
+                }
+                assert(line == "one" || line == "two")
+            }
+            write_bytes(input_lines, b"ok\n\xff\n")
+            assert(head(source) == "ok")
+            assert(list(it.islice(source, 1)) == ["ok"])
+            assert(try { [...source]; false } catch e { "UTF-8" in e.message })
+            assert(try { list(source); false } catch e { "UTF-8" in e.message })
+            expect([compiler, "-c", 'for line in lines() { println(line); break }; println(input(), list(lines()))'],
+                   stdout='first\nsecond ["third"]\n', options={"input":"first\r\nsecond\nthird"})
+            expect([compiler, "-c", 'println(list(lines(null, keepends=true)))'],
+                   stdout='["first\\r\\n", "\\n", "third"]\n', options={"input":"first\r\n\nthird"})
+        `
+    }
+    test binary "Read all 256 octets, capture binary subprocess output and reject invalid text" {
+        script `
+            let blob = bytes(range(256)) * 513
+            write_bytes(data, blob)
+            assert(read_bytes(data) == blob && file_size(data) == len(blob))
+            assert(try { read_text(data); false } catch e { "UTF-8" in e.message })
+            write_text(script, 'write_stdout(read_stdin()[::-1])')
+            let raw_result = run([compiler, "run", script], {"binary": true, "input": blob})
+            assert(raw_result.status == 0 && raw_result.stdout == blob[::-1] && raw_result.stderr == bytes())
+            assert(try { run([compiler, "run", script], {"input": b"\xff"}); false } catch e { "UTF-8" in e.message })
+            write_text(script, 'eprint("지후")')
+            let err_result = run([compiler, "run", script], {"binary": true})
+            assert(err_result.status == 0 && err_result.stdout == b"" && err_result.stderr == b"지후")
+        `
+    }
+    test clock "Check clocks, sleep and timeout bounds, then reap a timed-out child" {
+        script `
+            // Timed-out child processes are reaped before control reaches catch.
+            let start_time = monotonic_ns()
+            assert(time_ns() > 0 && sleep_ms(ms=2) == null && monotonic_ns() - start_time >= 2000000)
+            let now = dt.now()
+            assert(now > 0 && dt.parse_iso(dt.isoformat(now)) == now)
+            assert(try { sleep_ms(-1); false } catch e { "sleep_ms" in e.message })
+            for limit in [0, -1, 2147483648] {
+                assert(try { run([compiler, "--version"], {"timeout_ms": limit}); false }
+                       catch e { "timeout_ms" in e.message })
+            }
+            assert(try { run([compiler, "-c", "sleep_ms(5000)"], {"timeout_ms": 10}); false }
+                   catch e { e.message == "child process timed out" })
+            expect([compiler, "-c", "println(input())"], stdout="done\n", options={"input": "done", "timeout_ms": 5000})
+        `
+    }
+    test environment "Copy the environment and preserve CRLF and end-of-input behavior" {
+        script """
+            let work = root
+            let path = "{work}/input.jhps"
+            write_text(path, `let copy = env()
+            assert(copy == {"PATH": "", "JHPS_NAME": "지후"})
+            copy.JHPS_NAME = "changed"
+            assert(env().JHPS_NAME == "지후")
+            println(env("JHPS_NAME"), input(), input())`)
+            let opts = {"input": "hello\r\n", "env": {"PATH": "", "JHPS_NAME": "지후"}, "cwd": work}
+            expect([compiler, "run", "input.jhps"], 0, "지후 hello null\n", "", opts)
+            """
+    }
+    test pipes "Move more than a pipe buffer in both directions and diagnose an invalid cwd" {
+        script `
+            let work = root
+            let path = "{work}/input.jhps"
+            // Larger than a pipe buffer. Both directions must be able to make progress.
+            write_text(path, 'println(input())')
+            let message = "봄\0" * 20000
+            expect([compiler, "run", path], 0, message + "\n", "", {"input": message})
+            expect([compiler, "run", path], 0, "null\n", "", {"input": ""})
+            expect([compiler, "run", path], 126, "", "cannot change working directory", {"cwd": path})
+        `
+    }
+}
