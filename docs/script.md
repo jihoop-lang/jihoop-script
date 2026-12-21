@@ -579,6 +579,11 @@ files and links. Pass a parent directory as the optional second argument.
 It defaults to `"."`. Remove any subdirectories yourself before returning.
 Both helpers return the callback's result on success.
 
+`image_code_size(read_bytes(file), target)` checks a compiler output and returns
+the number of bytes used in the size reports. For `"x86_64"` and `"aarch64"`
+it counts the single executable ELF load segment. For `"wasm32"` it checks
+the version 1 header and counts the entire module.
+
 Run `./dev test` in this repository to see [the CLI tests](../tests/script_cli.jhps)
 launch the compiler and check its output and diagnostics. The
 [Writer test in libmath](https://github.com/jihoop-lang/libmath/blob/main/tests/monad.jhps)

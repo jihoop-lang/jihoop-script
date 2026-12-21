@@ -570,6 +570,11 @@ println(json_stringify({"total": total}))  // {"total":42}
 `{"binary": true}`일 때는 기대값에 바이트열과 UTF-8 문자열을 모두 쓸 수 있습니다.
 불일치하면 명령과 종료 코드, 두 출력의 앞뒤 일부를 담은 오류를 냅니다.
 
+`image_code_size(read_bytes(file), target)`은 컴파일 결과를 검사하고 크기 비교에
+쓰는 바이트 수를 반환합니다. `"x86_64"`와 `"aarch64"`에서는 ELF의 실행 가능한
+로드 세그먼트가 하나인지 확인하고 그 크기를 셉니다. `"wasm32"`에서는 버전 1
+헤더를 확인하고 모듈 전체의 크기를 셉니다.
+
 `with_cleanup(body)`는 `body(defer)`를 호출합니다. 자원을 얻을 때마다
 `let close = defer(close_fd, fd)`처럼 정리할 동작을 등록하세요. `close()`를
 호출하면 미리 닫을 수 있습니다. 각 동작은 한 번만 실행됩니다. 본문이 끝나거나

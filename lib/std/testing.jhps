@@ -39,6 +39,38 @@ pub fn run_checked(argv: list, options = null, status = 0, stdout = null, diagno
     result
 }
 
+// Compare Jihoop and Script compiler outputs without counting the ELF data
+// segment or page alignment. Wasm measurements use the entire module.
+pub fn image_code_size(data: bytes, target: str) -> int {
+    if target == "wasm32" {
+        assert(data.starts_with(b"\0asm\x01\0\0\0"), "invalid Wasm header")
+        return len(data)
+    }
+    let machines = {"aarch64": 183, "x86_64": 62}
+    assert(target in machines, "unknown image target {target}")
+    fn field(offset, size) { int_from_bytes(data[offset:offset + size], "little") }
+    assert(len(data) >= 64 && data.starts_with(b"\x7fELF\x02\x01\x01") &&
+           field(18, 2) == machines[target], "unexpected ELF target or header")
+    let offset = field(32, 8)
+    let step = field(54, 2)
+    let count = field(56, 2)
+    assert(step >= 56 && offset >= 64 && offset <= len(data) - count * step,
+           "invalid program header table")
+    var result = null
+    for i in range(count) {
+        let base = offset + i * step
+        if field(base, 4) == 1 && (field(base + 4, 4) & 1) != 0 {
+            let start = field(base + 8, 8)
+            let size = field(base + 32, 8)
+            assert(start >= 0 && size > 0 && start <= len(data) - size, "invalid code segment")
+            assert(result == null, "multiple executable load segments")
+            result = size
+        }
+    }
+    assert(result != null, "missing executable load segment")
+    result
+}
+
 // Acquire resources in the callback and immediately register how to release
 // each one. The returned function also allows early release without a second
 // close if the operating system reuses a descriptor number.

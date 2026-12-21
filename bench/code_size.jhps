@@ -20,7 +20,7 @@ let compilers = [opts.previous, opts.current]
 
 fn compare(dest) {
     for source in sources {
-        for target in ["aarch64", "wasm32"] {
+        for target in ["x86_64", "aarch64", "wasm32"] {
             let before, after = [code_bytes(c, source, target, dest) for c in compilers]
             let change = float(after) / before - 1
             println("{source:24} {target:9} {before:10,} {after:10,} {change:+8.1%}")
