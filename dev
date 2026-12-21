@@ -5,6 +5,7 @@ cd "$(dirname "$0")"
 package=compiler
 . ./scripts/toolchain
 (cd compiler && "$compiler" fetch)
+core=$(cd compiler && "$compiler" path jihoop)
 mkdir -p out/bin
 work=$(mktemp -d out/build.XXXXXXXX)
 trap 'rm -rf "$work"' EXIT

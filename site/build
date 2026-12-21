@@ -19,8 +19,7 @@ if [ -n "${FOLIO_DIR:-}" ]; then
     folio=$FOLIO_DIR
 else
     (cd site/builder && "$compiler" fetch)
-    rev=$(awk -F'"' '/^pin "folio" / {print $(NF-1)}' site/builder/jihoop.lock)
-    folio=site/builder/.jihoop/deps/$rev
+    folio=$(cd site/builder && "$compiler" path folio)
 fi
 "$compiler" build --offline -O3 "$folio/src/main.jhp" -o "$work/folio"
 cp out/jihoop-script.wasm "$dest/jihoop.wasm"
