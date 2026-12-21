@@ -22,6 +22,7 @@ ln -sfn bin/jihoop-script out/jihoop-script
 case "$*" in
     '') out/jihoop-script --version ;;
     test)
+        JIHOOP_LIB="$PWD/out/lib" "$compiler" run --offline tests/signatures.jhp
         PATH='' out/jihoop-script run tests/script_suite.jhps -- "$PWD/out/jihoop-script" "$PWD/$work"
         ./tests/packages "$work"
         ;;

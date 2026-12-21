@@ -69,7 +69,7 @@ fn byte_offset(m: *Machine, value: Value, index: i64) -> i64 {
     if block > 0 {
         if s.index == null {
             s.cap = 1 + ((value.n - 1) >> 5)
-            s.index = alloc(m.heap, s.cap * 8) as *i64
+            s.index = alloc_array(i64, m.heap, s.cap)
         }
         // base is the highest block whose offset has been filled in.
         pos = s.index[s.base]
@@ -110,8 +110,7 @@ fn text(m: *Machine, data: *u8, len: i64) -> Value {
 fn string(m: *Machine, data: *u8) -> Value { text(m, data, length(data)) }
 
 fn finish_data(m: *Machine, kind: i64, b: *Buffer) -> Value {
-    push(b, 0)
-    return owned_data(m, kind, b.data, b.len - 1)
+    return owned_data(m, kind, as_c_string(b), b.len)
 }
 
 fn finish_text(m: *Machine, b: *Buffer) -> Value { finish_data(m, S_STR, b) }
@@ -129,49 +128,27 @@ fn compare_text(a: *Object, b: *Object) -> i64 {
     return a.len - b.len
 }
 
-fn literal(b: *Buffer, s: *u8) { append(b, s, length(s)) }
-
-fn decimal(b: *Buffer, value: i64) {
-    var n = value
-    if n < 0 { push(b, 45) } else { n = -n }
-    let start = b.len
-    while true {
-        push(b, 48 - n % 10)
-        n = n / 10
-        if n == 0 { break }
-    }
-    var i = start
-    var j = b.len - 1
-    while i < j {
-        let ch = b.data[i]
-        b.data[i] = b.data[j]
-        b.data[j] = ch
-        i += 1
-        j -= 1
-    }
-}
-
 fn quoted_text(b: *Buffer, s: *Object, binary: bool) {
     let hex: *u8 = "0123456789abcdef"
-    if binary { push(b, 98) }
-    push(b, 34)
+    if binary { push(b, 'b') }
+    push(b, '"')
     var i = 0
     while i < s.len {
         let ch = s.data[i] as i64
-        if ch == 10 { literal(b, "\\n") }
-        else if ch == 13 { literal(b, "\\r") }
-        else if ch == 9 { literal(b, "\\t") }
+        if ch == 10 { append_string(b, "\\n") }
+        else if ch == 13 { append_string(b, "\\r") }
+        else if ch == 9 { append_string(b, "\\t") }
         else if ch < 32 || (binary && ch >= 127) {
-            if binary { literal(b, "\\x") } else { literal(b, "\\u00") }
-            push(b, hex[ch >> 4] as i64)
-            push(b, hex[ch & 15] as i64)
+            if binary { append_string(b, "\\x") } else { append_string(b, "\\u00") }
+            push(b, hex[ch >> 4])
+            push(b, hex[ch & 15])
         } else {
-            if ch == 34 || ch == 92 { push(b, 92) }
+            if ch == 34 || ch == 92 { push(b, '\\') }
             push(b, ch)
         }
         i += 1
     }
-    push(b, 34)
+    push(b, '"')
 }
 
 struct Seen { obj: *Object, outer: *Seen }
@@ -181,10 +158,10 @@ struct Seen { obj: *Object, outer: *Seen }
 fn format_value(m: *Machine, b: *Buffer, v: Value, json: bool, outer: *Seen, depth: i64) {
     if m.failed { return }
     if depth > 128 { fail(m, "value nested too deeply"); return }
-    if v.kind == S_NULL { literal(b, "null") }
+    if v.kind == S_NULL { append_string(b, "null") }
     else if v.kind == S_BOOL {
-        if v.n == 0 { literal(b, "false") } else { literal(b, "true") }
-    } else if v.kind == S_INT { decimal(b, v.n) }
+        if v.n == 0 { append_string(b, "false") } else { append_string(b, "true") }
+    } else if v.kind == S_INT { append_int(b, v.n) }
     else if v.kind == S_FLOAT { write_float(m.floats, b, v.n) }
     else if v.kind == S_STR {
         if json || outer != null { quoted_text(b, v.obj, false) }
@@ -192,24 +169,24 @@ fn format_value(m: *Machine, b: *Buffer, v: Value, json: bool, outer: *Seen, dep
     } else if v.kind == S_BYTES && !json {
         quoted_text(b, v.obj, true)
     } else if v.kind == S_SET && !json {
-        if v.obj.len == 0 { literal(b, "set()"); return }
+        if v.obj.len == 0 { append_string(b, "set()"); return }
         var seen = zeroed(Seen)
         seen.obj = v.obj
         seen.outer = outer
-        push(b, 123)
+        push(b, '{')
         var i = 0
         while i < v.obj.len {
-            if i > 0 { literal(b, ", ") }
+            if i > 0 { append_string(b, ", ") }
             format_value(m, b, v.obj.items[i], false, &seen, depth + 1)
             i += 2
         }
-        push(b, 125)
+        push(b, '}')
     } else if v.kind == S_LIST || v.kind == S_DICT {
         var p = outer
         while p != null {
             if p.obj == v.obj {
                 if json { fail(m, "cyclic JSON value"); }
-                else { literal(b, "...") }
+                else { append_string(b, "...") }
                 return
             }
             p = p.outer
@@ -218,12 +195,12 @@ fn format_value(m: *Machine, b: *Buffer, v: Value, json: bool, outer: *Seen, dep
         seen.obj = v.obj
         seen.outer = outer
         let dict = v.kind == S_DICT
-        if dict { push(b, 123) } else { push(b, 91) }
+        if dict { push(b, '{') } else { push(b, '[') }
         var i = 0
         while i < v.obj.len && !m.failed {
             if i > 0 {
-                push(b, 44)
-                if !json { push(b, 32) }
+                push(b, ',')
+                if !json { push(b, ' ') }
             }
             if dict {
                 if json && v.obj.items[i].kind != S_STR {
@@ -231,26 +208,26 @@ fn format_value(m: *Machine, b: *Buffer, v: Value, json: bool, outer: *Seen, dep
                     return
                 }
                 format_value(m, b, v.obj.items[i], json, &seen, depth + 1)
-                push(b, 58)
-                if !json { push(b, 32) }
+                push(b, ':')
+                if !json { push(b, ' ') }
                 i += 1
             }
             format_value(m, b, v.obj.items[i], json, &seen, depth + 1)
             i += 1
         }
-        if dict { push(b, 125) } else { push(b, 93) }
+        if dict { push(b, '}') } else { push(b, ']') }
     } else if json { fail(m, "value cannot be encoded as JSON"); }
     else if v.kind == S_RANGE {
-        literal(b, "range(")
-        decimal(b, v.obj.base)
-        literal(b, ", step=")
-        decimal(b, v.obj.step)
-        literal(b, ", len=")
-        decimal(b, v.n)
-        push(b, 41)
-    } else if v.kind == S_LINES { literal(b, "<lines>") }
-    else if v.kind == S_GENERATOR { literal(b, "<generator>") }
-    else { literal(b, "<fn>") }
+        append_string(b, "range(")
+        append_int(b, v.obj.base)
+        append_string(b, ", step=")
+        append_int(b, v.obj.step)
+        append_string(b, ", len=")
+        append_int(b, v.n)
+        push(b, ')')
+    } else if v.kind == S_LINES { append_string(b, "<lines>") }
+    else if v.kind == S_GENERATOR { append_string(b, "<generator>") }
+    else { append_string(b, "<fn>") }
 }
 
 fn stringify(m: *Machine, v: Value, json: bool) -> Value {
@@ -341,6 +318,25 @@ fn split_words(m: *Machine, s: *Object) -> Value {
         add_item(m, result.obj, text(m, s.data + start, i - start))
     }
     return result
+}
+
+// Keep the two slots even on a miss. null distinguishes a missing
+// separator from an empty suffix, for both strings and binary data.
+fn split_once(m: *Machine, seq: Value, sep: *Object) -> Value {
+    if sep.len == 0 { return fail(m, "separator must not be empty") }
+    let s = seq.obj
+    var needle = prepare_search(m, s, sep)
+    let at = find_text(s, &needle, 0)
+    let parts = container(m, S_LIST)
+    if at < 0 {
+        add_item(m, parts.obj, seq)
+        add_item(m, parts.obj, none())
+    } else {
+        let after = at + sep.len
+        add_item(m, parts.obj, copy_data(m, seq.kind, s.data, at))
+        add_item(m, parts.obj, copy_data(m, seq.kind, s.data + after, s.len - after))
+    }
+    return parts
 }
 
 fn split_replace(m: *Machine, seq: Value, sep: *Object, replacement: *Object) -> Value {

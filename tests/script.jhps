@@ -298,6 +298,19 @@ assert(find(scalars, "", 512) == 512 && find(scalars, "x", 513) == -1)
 assert(format(scalars, ".257s") == "가\0b🌱" * 64 + "가")
 assert(find(letters + "지후와 봄", "지후와 봄") == 140)
 assert((letters + "지후와 봄").split("지후와 봄") == [letters, ""])
+let cut = split_once
+assert(cut == split_once && cut != split)
+assert(cut(separator="지후", text=letters + "지후와 지후") == [letters, "와 지후"])
+assert(("a::b::c" |> split_once("::")) == ["a", "b::c"])
+assert("=a".split_once("=") == ["", "a"] && "a=".split_once("=") == ["a", ""])
+assert("".split_once("=") == ["", null] && "a".split_once("aa") == ["a", null])
+assert("가\0나\0다".split_once("\0") == ["가", "나\0다"])
+assert(b"\xff\0A\0".split_once(b"\0") == [b"\xff", b"A\0"])
+assert(b"abc".split_once(b"c") == [b"ab", b""])
+assert(b"abc".split_once(b"x") == [b"abc", null])
+assert((b"a"*20000 + b"b").split_once(b"a"*512 + b"b") == [b"a"*19488, b""])
+assert(try { cut("a", "") } catch e { "must not be empty" in e.message })
+assert(try { cut(thing="a", separator="x") } catch e { "unknown argument thing" in e.message })
 assert((b"\xff" * 511 + octets).find(octets) == 511)
 assert(!(b"a" * 512 + b"ba" in b"a" * 20000))
 
@@ -343,6 +356,7 @@ assert(flags == {"verbose":true, "top":3, "item":["x", "y"], "output_mode":"json
 assert(cli.parse(cli_spec, ["-"]) == {"verbose":false, "top":5, "item":[], "output_mode":null, "files":["-"]})
 assert(cli.parse(cli_spec, ["file", "--top=-3", "-n", "-8"]).top == -8)
 assert(cli.parse(cli_spec, ["--item=", "-i=둘", "one", "two"]).item == ["", "둘"])
+assert(cli.parse(cli_spec, ["--item=a=b", "-vi==둘", "file"]).item == ["a=b", "=둘"])
 assert(cli.parse(cli_spec, ["--help"]) == null && cli.parse(cli_spec, ["-vh"]) == null)
 assert(cli.parse([cli.positional("number", convert=int)], ["-7"]).number == -7)
 assert(cli.parse([cli.positional("x", required=false, default=42)], []).x == 42)
@@ -353,7 +367,7 @@ for argv, msg in [
     [[], "missing argument FILES"], [["-v", "-q"], "unknown option -q"],
     [["--top", "--verbose"], "missing value for --top"], [["-nno"], "invalid value for --top"],
     [["--output-mode", "html"], "expected one of"], [["--verbose=1"], "takes no value"],
-    [["--help=yes"], "takes no value"],
+    [["--help=yes"], "takes no value"], [["--verbose="], "takes no value"],
 ] {
     assert(try { cli.parse(cli_spec, argv); false } catch e { msg in e.message })
 }

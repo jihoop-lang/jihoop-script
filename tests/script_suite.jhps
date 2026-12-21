@@ -1,6 +1,36 @@
 // Run from the checkout root with a private working directory.
 import "support.jhps" { compiler, work, expect }
+import "@std/testing.jhps" { run_checked }
 
+expect([compiler, "run", "tests/bridge.jhps"], stdout="bridge ok\n")
+let roundtrip = `let first = read_fd(timeout_ms=1000, count=2, fd=0)
+assert(first == b"\xff\0")
+write_fd(data=first, fd=1)
+write_fd(1, read_fd(0, 64, null))
+assert(read_fd(0, 1, 0) == b"")`
+let payload = b"\xff\0tail"
+run_checked([compiler, "-c", roundtrip], {"input":payload, "binary":true}, stdout=payload, diagnostic="")
+let child = [compiler, "-c", `print("지후"); eprintln("bad item"); exit(3)`]
+let binary = {"binary": true, "cwd": work, "timeout_ms": 5000}
+let failed = run_checked(child, binary, status=3, stdout="지후", diagnostic=b"item")
+assert(failed.stderr == b"bad item\n" && failed.stdout == bytes("지후"))
+assert(binary == {"binary": true, "cwd": work, "timeout_ms": 5000})
+assert(run_checked(child, status=null, diagnostic="bad").status == 3)
+assert(run_checked([compiler, "-c", "write_stdout(b'\\xff')"], binary,
+                   stdout=b"\xff", diagnostic="").stdout == b"\xff")
+for status, output, error, message in [[0, null, null, "expected status 0"],
+        [3, "", null, "expected stdout"], [3, null, "", "expected empty stderr"],
+        [3, null, "wrong", "expected diagnostic"]] {
+    assert(try { run_checked(child, null, status, output, error); false } catch e {
+        message in e.message && "exited with 3" in e.message && "지후" in e.message
+    })
+}
+assert(try { run_checked([compiler, "--version"], status=null); false } catch e {
+    "nonzero" in e.message
+})
+assert(try { run_checked([compiler, "-c", 'print("x" * 5000)'], stdout=""); false } catch e {
+    "5000 total" in e.message && len(e.message) < 1500
+})
 expect([compiler, "run", "tests/script.jhps", "--", "지후", "--test", "a b"],
        0, "Script checks passed for 지후\n")
 expect([compiler, "run", "tests/script_cli.jhps", "--", compiler, work],

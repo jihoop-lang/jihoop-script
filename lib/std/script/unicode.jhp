@@ -62,10 +62,10 @@ fn map_case(b: *Buffer, data: *u8, count: i64, cp: i64) {
     if third != 0 { encode_scalar(b, third) }
 }
 
-fn letter_case(m: *Machine, v: Value, name: *u8) -> Value {
+fn letter_case(m: *Machine, v: Value, mode: bi.Case) -> Value {
     let s = v.obj
-    let upper = equal(name, "upper")
-    let lower = equal(name, "lower")
+    let upper = match mode { bi.Upper => true, _ => false }
+    let lower = match mode { bi.Lower => true, _ => false }
     let base = if upper { 97 } else { 65 }
     let shift = if upper { -32 } else { 32 }
     var i = 0

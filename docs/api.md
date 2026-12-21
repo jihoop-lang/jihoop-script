@@ -15,8 +15,13 @@ get `[["a", "42"]]`. To import a single function directly, use
 | [path](../lib/std/path.jhps) | [Paths and file discovery](script.md#paths-and-file-discovery) |
 | [re](../lib/std/re.jhps) | [Regular expressions](script.md#regular-expressions) |
 | [statistics](../lib/std/statistics.jhps) | [Descriptive statistics](script.md#descriptive-statistics) |
+| [testing](../lib/std/testing.jhps) | [Testing commands](script.md#testing-commands) |
 
 ## Read the implementation
+
+The [builtin table](../lib/std/script/signatures.jhp) defines names, arities and
+keywords for both the compiler and VM. The [dispatcher](../lib/std/script/builtins.jhp)
+matches the operation type exhaustively, so a missing case is a build error.
 
 The [compiler](../compiler/script/compiler.jhp) translates the source to
 bytecode. The [virtual machine](../lib/std/script.jhp) executes it, and

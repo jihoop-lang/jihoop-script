@@ -5,7 +5,7 @@ fn sc_return(p: *Script, site: *Token) {
 // Names in a scope form a reversed linked list. Store the parameters
 // in declaration order before compiling locals in the function body.
 fn sc_parameters(p: *Script) -> i64 {
-    let names = alloc(p.mem, size_of(*u8) * p.scope.slots) as **u8
+    let names = alloc_array(*u8, p.mem, p.scope.slots)
     var b = p.scope.names
     while b != null {
         names[b.slot] = b.name
@@ -87,7 +87,7 @@ fn sc_function(p: *Script, site: *Token, name: *ScriptName, single: *Token, arro
     let body = sc_pc(p)
     sc_emit(p, site, SC_BODY, 0)
     if sc_eat(p, "{") {
-        sc_statements(p, true)
+        sc_statements(p, true, p.prev)
         sc_expect(p, "}")
     } else {
         if !arrow { sc_expect(p, "=>") }
@@ -125,7 +125,7 @@ struct ScriptPattern {
 }
 
 fn sc_pattern_part(p: *Script) -> *ScriptPattern {
-    let pat = alloc(p.mem, size_of(ScriptPattern)) as *ScriptPattern
+    let pat = alloc_one(ScriptPattern, p.mem)
     pat.rest = sc_eat(p, "...")
     pat.site = p.tok
     if !pat.rest && sc_eat(p, "[") {
@@ -156,7 +156,7 @@ fn sc_pattern(p: *Script) -> *ScriptPattern {
         if first.rest { error(first.site, "put a single rest binding inside brackets") }
         return first
     }
-    let pat = alloc(p.mem, size_of(ScriptPattern)) as *ScriptPattern
+    let pat = alloc_one(ScriptPattern, p.mem)
     pat.site = first.site
     pat.child = first
     pat.count = 1
@@ -229,7 +229,7 @@ fn sc_block(p: *Script, value: bool, item: *ScriptPattern) {
     sc_expect(p, "{")
     let site = p.prev
     let start = sc_open(p, site, item)
-    sc_statements(p, value)
+    sc_statements(p, value, site)
     sc_expect(p, "}")
     sc_close(p, site, start, item)
 }
@@ -258,7 +258,7 @@ fn sc_try(p: *Script, site: *Token) {
     let done = sc_pc(p)
     sc_emit(p, site, SC_END_TRY, 0)
     sc_expect(p, "catch")
-    let binding = alloc(p.mem, size_of(ScriptPattern)) as *ScriptPattern
+    let binding = alloc_one(ScriptPattern, p.mem)
     binding.site = sc_name(p)
     sc_patch(p, handler, sc_pc(p))
     sc_block(p, true, binding)
@@ -306,7 +306,7 @@ fn sc_jump(p: *Script, site: *Token) {
         sc_emit(p, site, SC_DROP, 0)
         sc_emit(p, site, SC_DROP, 0)
     }
-    let fix = alloc(p.mem, size_of(Fixup)) as *Fixup
+    let fix = alloc_one(Fixup, p.mem)
     fix.next = loop.breaks
     fix.offset = sc_pc(p)
     loop.breaks = fix
@@ -402,12 +402,27 @@ fn sc_yield(p: *Script, site: *Token) {
     sc_emit(p, site, SC_YIELD, 0)
 }
 
-fn sc_statement(p: *Script) -> bool {
+// A missing brace can first become visible at the next exported declaration,
+// far from the block being parsed. Keep the offending site as the primary
+// diagnostic and identify the innermost unmatched opening brace too.
+fn sc_block_error(site: *Token, open: *Token, message: *u8) {
+    if open == null { error(site, message); return }
+    error_prefix(site)
+    put(2, message)
+    put(2, " (block opened at ")
+    put_int(2, open.line)
+    put(2, ":")
+    put_int(2, open.col)
+    put(2, ")\n")
+    finish_error(site)
+}
+
+fn sc_statement(p: *Script, open: *Token) -> bool {
     let public = sc_eat(p, "pub")
     if public {
         if p.scope.outer != null || (p.repl && p.depth == 0) ||
             (!spelled(p.tok, "fn") && !spelled(p.tok, "let")) {
-            error(p.prev, "pub requires a file-level fn or let")
+            sc_block_error(p.prev, open, "pub requires a file-level fn or let")
         }
     }
     let site = p.tok
@@ -449,10 +464,10 @@ fn sc_statement(p: *Script) -> bool {
     return false
 }
 
-fn sc_statements(p: *Script, want_value: bool) {
+fn sc_statements(p: *Script, want_value: bool, open: *Token) {
     while p.tok.kind != TK_EOF && !spelled(p.tok, "}") {
         let site = p.tok
-        let yields = sc_statement(p)
+        let yields = sc_statement(p, open)
         let discard = sc_eat(p, ";")
         if !discard && !sc_ends(p) { error(p.tok, "expected newline or ; after statement") }
         if yields {
@@ -461,5 +476,6 @@ fn sc_statements(p: *Script, want_value: bool) {
             else { sc_emit(p, site, SC_DROP, 0) }
         }
     }
+    if open != null && p.tok.kind == TK_EOF { sc_block_error(p.tok, open, "expected }") }
     if want_value { sc_emit(p, p.tok, SC_NULL, 0) }
 }

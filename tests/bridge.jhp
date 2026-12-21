@@ -1,0 +1,21 @@
+// Include a packed byte and boolean, and names also used by the linker.
+pub struct Measurement { code: u8, ok: bool, pool: i64, signatures: i64 }
+
+pub fn measure(value: u8, offset: i64) -> Measurement {
+    var m = zeroed(Measurement)
+    m.code = value
+    m.ok = value != 0
+    m.pool = value
+    m.signatures = m.pool + offset
+    m
+}
+
+pub fn byte_identity(value: u8) -> u8 { value }
+
+pub struct Pair(A, B) { left: A, right: B }
+pub fn limits() -> Pair(i64, bool) {
+    var p = zeroed(Pair(i64, bool))
+    p.left = -9223372036854775808
+    p.right = true
+    p
+}

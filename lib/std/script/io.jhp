@@ -10,7 +10,7 @@ fn read_line(m: *Machine, keep: bool) -> Value {
         if n == 0 && b.len == 0 { return none() }
         if n == 0 { break }
         if ch == 10 {
-            if keep { push(b, 10) }
+            if keep { push(b, '\n') }
             break
         }
         push(b, ch)
@@ -105,7 +105,7 @@ fn file_line(m: *Machine, path: *Object, keep: bool) -> Value {
         if fd < 0 { return fail(m, join(m.heap, "cannot open ", path.data)) }
         r = m.spare
         if r == null {
-            r = alloc(m.store, size_of(LineReader)) as *LineReader
+            r = alloc_one(LineReader, m.store)
             r.data = alloc(m.store, LINE_BUFFER)
         } else { m.spare = r.previous }
         r.previous = m.readers
@@ -155,6 +155,39 @@ fn c_string(m: *Machine, s: *Object) -> bool {
     return false
 }
 
+fn descriptor(m: *Machine, fd: Value) -> bool {
+    if !expect(m, fd, S_INT) { return false }
+    if fd.n >= 0 && fd.n <= 0x7fffffff { return true }
+    fail(m, "invalid file descriptor");
+    return false
+}
+
+// A single read preserves short reads and returns empty bytes at EOF.
+// A timeout returns null. Ownership of the descriptor stays with the caller.
+fn read_chunk(m: *Machine, args: *Value, n: i64) -> Value {
+    if !descriptor(m, args[0]) || !expect(m, args[1], S_INT) { return none() }
+    let fd = args[0].n
+    let count = args[1].n
+    if count < 1 || count > 0x3fffffff { return fail(m, "invalid read count") }
+    if n == 3 && args[2].kind != S_NULL {
+        if !expect(m, args[2], S_INT) { return none() }
+        let ms = args[2].n
+        if ms < 0 || ms > 0x7fffffff { return fail(m, "invalid read timeout") }
+        if !ready_to_read(m, fd, ms) { return none() }
+    }
+    let data = alloc(m.heap, count + 1)
+    var size = os_read(fd, data, count)
+    while size == -4 { size = os_read(fd, data, count) }
+    if size < 0 { return fail(m, "cannot read input") }
+    return owned_data(m, S_BYTES, data, size)
+}
+
+fn write_chunk(m: *Machine, fd: i64, data: Value) -> Value {
+    if !expect(m, data, S_BYTES) { return none() }
+    if !write_all(fd, data.obj.data, data.obj.len) { return fail(m, "cannot write output") }
+    return none()
+}
+
 fn contents(m: *Machine, fd: i64, binary: bool) -> Value {
     let b = buffer(m.heap)
     while true {
@@ -177,40 +210,40 @@ fn read_file(m: *Machine, path: *Object, binary: bool) -> Value {
     return result
 }
 
-fn inspect_path(m: *Machine, name: *u8, path: *Object) -> Value {
+fn inspect_path(m: *Machine, query: bi.Query, path: *Object) -> Value {
     if !c_string(m, path) { return none() }
-    let stat = alloc(m.heap, 144) as *i64
-    let link = equal(name, "is_link")
-    let status = os_stat(path.data, stat, if link { 0x100 } else { 0 })
-    if status < 0 {
-        if (status == -2 || status == -20) && !equal(name, "file_size") { return boolean(false) }
+    let follow = match query { bi.IsKind(kind) => kind != OS_SYMLINK, _ => true }
+    let info = os_file_info(path.data, follow)
+    if info.status < 0 {
+        if info.status == -2 || info.status == -20 {
+            match query { bi.FileSize => {}, _ => { return boolean(false) } }
+        }
         return fail(m, join(m.heap, "cannot inspect ", path.data))
     }
-    let kind = stat[3] & 0xf000
-    if link { return boolean(kind == 0xa000) }
-    if equal(name, "is_dir") { return boolean(kind == 0x4000) }
-    if equal(name, "is_file") { return boolean(kind == 0x8000) }
-    if equal(name, "exists") { return boolean(true) }
-    if kind != 0x8000 { return fail(m, "file_size requires a regular file") }
-    return number(stat_size(stat))
+    match query {
+        bi.Exists => boolean(true)
+        bi.IsKind(kind) => boolean(info.kind == kind)
+        bi.FileSize => {
+            if info.kind != OS_REGULAR { return fail(m, "file_size requires a regular file") }
+            number(info.size)
+        }
+    }
 }
 
 // Stage the new contents beside the destination. Never follow a symlink
 // or truncate an existing file if the write fails.
 fn stage_file(m: *Machine, path: *Object, temp: **u8) -> i64 {
     if !c_string(m, path) { return -1 }
-    let stat = alloc(m.heap, 144) as *i64
-    let status = os_stat(path.data, stat, 0x100)
-    if status != -2 && (status != 0 || (stat[3] & 0xf000) != 0x8000) {
+    let info = os_file_info(path.data, false)
+    if info.status != -2 && (info.status != 0 || info.kind != OS_REGULAR) {
         fail(m, "write requires a regular file");
         return -1
     }
     let b = buffer(m.heap)
-    literal(b, path.data)
-    literal(b, ".tmp.")
-    decimal(b, os_id())
-    push(b, 0)
-    *temp = b.data
+    append_string(b, path.data)
+    append_string(b, ".tmp.")
+    append_int(b, os_id())
+    *temp = as_c_string(b)
     let fd = create_text(*temp)
     if fd < 0 { fail(m, join(m.heap, "cannot create ", path.data)); }
     return fd
@@ -283,7 +316,7 @@ fn write_stream(m: *Machine, start: i64, path: Value, source: Value, kind: i64) 
     resume_generator(m, source.obj, -kind)
     if m.failed { os_close(fd); os_unlink(temp); return }
     if call.writer == null {
-        call.writer = alloc(m.store, size_of(StreamWriter)) as *StreamWriter
+        call.writer = alloc_one(StreamWriter, m.store)
         call.writer.data = alloc(m.store, LINE_BUFFER)
     }
     call.writer.fd = fd

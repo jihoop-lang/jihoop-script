@@ -14,7 +14,7 @@ fn wide(words: *i64, n: i64) -> Wide {
 
 fn wide_copy(to: *Wide, from: *Wide) {
     to.len = from.len
-    copy_bytes(to.words as *u8, from.words as *u8, from.len * 8)
+    copy_array(to.words, from.words, from.len)
 }
 
 fn wide_bits(w: *Wide) -> i64 {
@@ -290,34 +290,34 @@ fn write_significand(s: *FloatScratch, mag: i64, exponent: *i64, precision: i64,
 
 fn write_float(s: *FloatScratch, b: *Buffer, bits: i64) {
     let mag = bits & FP_ABS
-    if bits < 0 { push(b, 45) }
-    if mag == 0 { literal(b, "0.0"); return }
+    if bits < 0 { push(b, '-') }
+    if mag == 0 { append_string(b, "0.0"); return }
     // Below 1e16 the shortest form of an integral float uses fixed notation.
     if mag < 0x4341c37937e08000 && fp_integral(mag) {
-        decimal(b, fp_truncate(mag))
-        literal(b, ".0")
+        append_int(b, fp_truncate(mag))
+        append_string(b, ".0")
         return
     }
     var k = 0
     let count = write_significand(s, mag, &k, SHORTEST, false)
     let data = s.digits
     if k < -4 || k >= 16 {
-        push(b, data[0] as i64)
-        if count > 1 { push(b, 46); append(b, data + 1, count - 1) }
-        if k < 0 { literal(b, "e-"); k = -k } else { literal(b, "e+") }
-        if k < 10 { push(b, 48) }
-        decimal(b, k)
+        push(b, data[0])
+        if count > 1 { push(b, '.'); append(b, data + 1, count - 1) }
+        if k < 0 { append_string(b, "e-"); k = -k } else { append_string(b, "e+") }
+        if k < 10 { push(b, '0') }
+        append_int(b, k)
     } else if k < 0 {
-        literal(b, "0.")
-        while k < -1 { push(b, 48); k += 1 }
+        append_string(b, "0.")
+        while k < -1 { push(b, '0'); k += 1 }
         append(b, data, count)
     } else if k + 1 < count {
         append(b, data, k + 1)
-        push(b, 46)
+        push(b, '.')
         append(b, data + (k + 1), count - k - 1)
     } else {
         append(b, data, count)
-        while k + 1 > count { push(b, 48); k -= 1 }
-        literal(b, ".0")
+        while k + 1 > count { push(b, '0'); k -= 1 }
+        append_string(b, ".0")
     }
 }

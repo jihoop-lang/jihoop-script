@@ -5,6 +5,7 @@ import "@std/bytes.jhp" *
 import "@std/io.jhp" *
 import "../lib/std/script.jhp" as script_vm
 import "../lib/std/script/ops.jhp" *
+import "../lib/std/script/signatures.jhp" as bi
 
 include "@jihoop/compiler/driver.jhp"
 include "script/compiler.jhp"
@@ -62,7 +63,7 @@ fn command(a: *Arena, argc: i64, argv: **u8) -> i64 {
     let check = equal(cmd, "check")
     let build = equal(cmd, "build")
     if !run && !check && !build && !equal(cmd, "emit-core") { return invalid() }
-    let opt = alloc(a, size_of(Options)) as *Options
+    let opt = alloc_one(Options, a)
     opt.target = HOST_TARGET
     opt.first_arg = argc
     var i = if direct { 1 } else { 2 }

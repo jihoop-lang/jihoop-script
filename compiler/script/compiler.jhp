@@ -13,6 +13,7 @@ struct Script {
     code: *Buffer
     pool: *Buffer
     scope: *ScriptScope
+    builtins: bi.Registry
     prelude: *ScriptName
     files: *ScriptFile
     loop: *ScriptLoop
@@ -44,6 +45,7 @@ struct ScriptName {
     public: bool
     annotation: i64
     arity: i64
+    builtin: i64
     params: i64
     native: *ScriptNative
     members: *ScriptName
@@ -262,7 +264,7 @@ fn sc_text(p: *Script, site: *Token, data: *u8, n: i64) {
 }
 
 fn sc_scope(p: *Script) {
-    let scope = alloc(p.mem, size_of(ScriptScope)) as *ScriptScope
+    let scope = alloc_one(ScriptScope, p.mem)
     scope.outer = p.scope
     if p.scope != null { scope.level = p.scope.level + 1 }
     p.scope = scope
@@ -283,7 +285,7 @@ fn sc_bind(p: *Script, site: *Token, name: *u8, writable: bool, annotation: i64)
         a = p.code.arena
         spelling = substring(a, name, length(name))
     }
-    let b = alloc(a, size_of(ScriptName)) as *ScriptName
+    let b = alloc_one(ScriptName, a)
     b.name = spelling
     b.slot = scope.slots
     b.level = scope.level
@@ -306,11 +308,12 @@ fn sc_lookup(p: *Script, site: *Token) -> *ScriptName {
         }
         scope = scope.outer
     }
-    let arity = builtin_arity(site.text)
-    if arity < 0 { report(site, "unknown name ", site.text) }
-    let b = alloc(p.mem, size_of(ScriptName)) as *ScriptName
+    let id = bi.lookup(&p.builtins, site.text)
+    if id < 0 { report(site, "unknown name ", site.text) }
+    let b = alloc_one(ScriptName, p.mem)
     b.name = site.text
-    b.arity = arity
+    b.arity = p.builtins.entries[id].arity
+    b.builtin = id
     b.slot = -1
     return b
 }
@@ -326,8 +329,7 @@ fn sc_reference(p: *Script, site: *Token) -> *ScriptName {
         b = sc_export(p, b.members, sc_name(p))
     }
     if b.slot < 0 {
-        let name = sc_pool(p, site.text, site.size)
-        sc_emit(p, site, SC_BUILTIN, (b.arity << 32) | name)
+        sc_emit(p, site, SC_BUILTIN, b.builtin)
     } else { sc_emit(p, site, SC_LOAD, sc_address(p, b)) }
     return b
 }
@@ -365,13 +367,13 @@ fn sc_source(p: *Script, s: *Source) {
     }
     sc_next(p)
     sc_location(p, p.tok, s)
-    sc_statements(p, false)
+    sc_statements(p, false, null)
     s.active = false
     if p.tok.kind != TK_EOF { error(p.tok, "unexpected }") }
 }
 
 fn sc_memory(a: *Arena, path: *u8, text: *u8) -> *Source {
-    let s = alloc(a, size_of(Source)) as *Source
+    let s = alloc_one(Source, a)
     s.path = path
     s.line = 1
     s.data = text
@@ -380,8 +382,9 @@ fn sc_memory(a: *Arena, path: *u8, text: *u8) -> *Source {
 }
 
 fn new_script(a: *Arena) -> *Script {
-    let p = alloc(a, size_of(Script)) as *Script
+    let p = alloc_one(Script, a)
     p.mem = a
+    p.builtins = bi.registry(a)
     p.scan = arena()
     p.floats = script_vm.float_scratch(a)
     p.code = buffer(a)

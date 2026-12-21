@@ -21,7 +21,7 @@ fn power_product(a: *Wide, b: *Wide, tmp: *i64) -> i64 {
     if tmp[n-1] == 0 { n -= 1 }
     let drop = if n > 7 { n - 7 } else { 0 }
     a.len = n - drop
-    copy_bytes(a.words as *u8, (tmp + drop) as *u8, a.len * 8)
+    copy_array(a.words, tmp + drop, a.len)
     return drop * 30
 }
 
@@ -144,28 +144,36 @@ fn round_decimal(m: *Machine, bits: i64, digits: i64) -> Value {
     return scalar(S_FLOAT, sign | value)
 }
 
-fn math_value(m: *Machine, name: *u8, args: *Value, n: i64) -> Value {
+fn math_value(m: *Machine, op: bi.Math, args: *Value, n: i64) -> Value {
     let v = args[0]
     if v.kind != S_INT && v.kind != S_FLOAT { return fail(m, "expected a number") }
-    if equal(name, "abs") {
-        if v.kind == S_FLOAT { return scalar(S_FLOAT, v.n & FP_ABS) }
-        if v.n == FP_SIGN { return fail(m, "absolute value does not fit i64") }
-        return number(if v.n < 0 { -v.n } else { v.n })
-    }
-    if equal(name, "sqrt") {
-        return square_root(m, if v.kind == S_INT { as_float(v.n) } else { v.n })
-    }
-    if n == 2 {
-        if !expect(m, args[1], S_INT) { return none() }
-        if v.kind == S_INT { return round_integer(m, v.n, args[1].n) }
-        return round_decimal(m, v.n, args[1].n)
+    match op {
+        bi.Absolute => {
+            if v.kind == S_FLOAT { return scalar(S_FLOAT, v.n & FP_ABS) }
+            if v.n == FP_SIGN { return fail(m, "absolute value does not fit i64") }
+            return number(if v.n < 0 { -v.n } else { v.n })
+        }
+        bi.SquareRoot => {
+            return square_root(m, if v.kind == S_INT { as_float(v.n) } else { v.n })
+        }
+        bi.Round => {
+            if n == 2 {
+                if !expect(m, args[1], S_INT) { return none() }
+                if v.kind == S_INT { return round_integer(m, v.n, args[1].n) }
+                return round_decimal(m, v.n, args[1].n)
+            }
+        }
+        _ => {}
     }
     if v.kind == S_INT { return v }
     if !fp_fits(v.n) { return fail(m, "integer does not fit i64") }
     let q = fp_truncate(v.n)
     if fp_integral(v.n) { return number(q) }
-    if equal(name, "floor") { return number(if v.n < 0 { q - 1 } else { q }) }
-    if equal(name, "ceil") { return number(if v.n < 0 { q } else { q + 1 }) }
+    match op {
+        bi.Floor => { return number(if v.n < 0 { q - 1 } else { q }) }
+        bi.Ceil => { return number(if v.n < 0 { q } else { q + 1 }) }
+        _ => {}
+    }
     let rest = fp_add(v.n, as_float(q) ^ FP_SIGN) & FP_ABS
     let half = 1022 << 52
     if rest > half || (rest == half && (q & 1) != 0) {

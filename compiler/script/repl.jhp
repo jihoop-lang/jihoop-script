@@ -41,18 +41,16 @@ fn sc_read(a: *Arena, tty: bool) -> *u8 {
             if n < 0 { fatal("cannot read REPL input") }
             if n == 0 {
                 if b.len == 0 { return null }
-                push(b, 0)
-                return b.data
+                return as_c_string(b)
             }
             if ch == 0 { fatal("NUL in REPL input") }
             if ch == 10 { break }
             if ch != 13 { push(b, ch) }
         }
         if !sc_incomplete(&state, b.data + start, b.len - start) { break }
-        push(b, 10)
+        push(b, '\n')
     }
-    push(b, 0)
-    return b.data
+    return as_c_string(b)
 }
 
 // Compiler diagnostics terminate their process. Validate just the new
@@ -79,13 +77,12 @@ fn sc_keep_imports(a: *Arena, p: *Script, previous: *ScriptFile) {
     var file = p.files
     p.files = previous
     while file != previous {
-        let kept = alloc(a, size_of(ScriptFile)) as *ScriptFile
-        let key = file.source.key
+        let kept = alloc_one(ScriptFile, a)
+        let key = file.source.identity.key
         kept.names = file.names
-        kept.source = alloc(a, size_of(Source)) as *Source
-        kept.source.key = substring(a, key, length(key))
-        kept.source.device = file.source.device
-        kept.source.inode = file.source.inode
+        kept.source = alloc_one(Source, a)
+        kept.source.identity = file.source.identity
+        kept.source.identity.key = substring(a, key, length(key))
         kept.next = p.files
         p.files = kept
         file = file.next

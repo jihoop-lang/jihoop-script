@@ -1,0 +1,186 @@
+// The compiler and VM build this table from the same source. The private
+// bytecode stores the row index, never a pointer or an independently assigned ID.
+import std.arena { Arena, reserve_array, buffer, substring, append_string, append_int, push, as_c_string }
+import std.bytes { length, equal }
+import libjihoop.platform { OS_DIRECTORY, OS_REGULAR, OS_SYMLINK }
+import "ops.jhp" { S_BYTES, S_STR }
+
+pub type Math = Absolute | SquareRoot | Floor | Ceil | Round
+pub type Case = Upper | Lower | Fold
+pub type Query = Exists | IsKind(i64) | FileSize
+pub type Operation = Length | Push | Get | Pop | Contains | Find | Count | Range | Zip
+    | SetItem(bool) | Clear | Keys | Values | Items | Next | Close
+    | TypeName | Stringify | ToInt | ToFloat | ToBytes | Format | MathCall(Math) | Power | Sum
+    | Ord | Chr | LetterCase(Case) | Trim | Split | SplitOnce | Join | Replace | HasPrefix | HasSuffix
+    | Decode | ToHex | FromHex | JsonParse | JsonStringify
+    | Display(i64, bool) | Input | Lines | Stdin | Stdout | ReadFd | WriteFd | Read(bool) | Write(i64)
+    | Cwd | ListDir | TempDir | Inspect(Query) | Mkdir | Remove(bool)
+    | Env | Run | Clock(i64) | Sleep | Assert | Exit
+
+pub struct Signature {
+    name: *u8
+    operation: Operation
+    arity: i64
+    params: *u8
+}
+
+pub struct Registry {
+    arena: *Arena
+    entries: *Signature
+    count: i64
+    capacity: i64
+}
+
+// The first required slots are mandatory. Derive the maximum and the
+// keyword slot list together. A null list denotes positional varargs.
+fn define(rows: *Registry, name: *u8, operation: Operation, required: i64, names: *u8) {
+    reserve_array(rows.arena, &rows.entries, rows.count, &rows.capacity, rows.count + 1)
+    let row = &rows.entries[rows.count]
+    row.name = name
+    row.operation = operation
+    var total = 65535
+    if names != null {
+        let n = length(names)
+        row.params = substring(rows.arena, names, n)
+        total = if n == 0 { 0 } else { 1 }
+        var i = 0
+        while i < n {
+            if names[i] == ' ' { row.params[i] = 0; total += 1 }
+            i += 1
+        }
+    }
+    row.arity = required | (total << 16)
+    rows.count += 1
+}
+
+pub fn registry(a: *Arena) -> Registry {
+    var table = zeroed(Registry)
+    table.arena = a
+    let b = &table
+    define(b, "len", Length, 1, "value")
+    define(b, "push", Push, 2, "xs item")
+    define(b, "get", Get, 2, "xs key fallback")
+    define(b, "pop", Pop, 1, "xs key fallback")
+    define(b, "contains", Contains, 2, "xs item")
+    define(b, "find", Find, 2, "xs item start")
+    define(b, "count", Count, 2, "xs item")
+    define(b, "range", Range, 1, "start end step")
+    define(b, "zip", Zip, 2, null)
+    define(b, "add", SetItem(true), 2, "xs item")
+    define(b, "discard", SetItem(false), 2, "xs item")
+    define(b, "clear", Clear, 1, "value")
+    define(b, "keys", Keys, 1, "value")
+    define(b, "values", Values, 1, "value")
+    define(b, "items", Items, 1, "value")
+    define(b, "next", Next, 1, "generator fallback")
+    define(b, "close", Close, 1, "generator")
+
+    define(b, "type", TypeName, 1, "value")
+    define(b, "str", Stringify, 1, "value")
+    define(b, "int", ToInt, 1, "value base")
+    define(b, "float", ToFloat, 1, "value")
+    define(b, "bytes", ToBytes, 0, "value")
+    define(b, "format", Format, 2, "value spec")
+    define(b, "abs", MathCall(Absolute), 1, "x")
+    define(b, "sqrt", MathCall(SquareRoot), 1, "x")
+    define(b, "floor", MathCall(Floor), 1, "x")
+    define(b, "ceil", MathCall(Ceil), 1, "x")
+    define(b, "round", MathCall(Round), 1, "x digits")
+    define(b, "pow", Power, 2, "base exponent")
+    define(b, "fsum", Sum, 1, "numbers divisor")
+
+    define(b, "ord", Ord, 1, "ch")
+    define(b, "chr", Chr, 1, "code")
+    define(b, "upper", LetterCase(Upper), 1, "text")
+    define(b, "lower", LetterCase(Lower), 1, "text")
+    define(b, "casefold", LetterCase(Fold), 1, "text")
+    define(b, "trim", Trim, 1, "text")
+    define(b, "split", Split, 1, "text separator")
+    define(b, "split_once", SplitOnce, 2, "text separator")
+    define(b, "join", Join, 2, "parts separator")
+    define(b, "replace", Replace, 3, "text old new")
+    define(b, "starts_with", HasPrefix, 2, "text prefix")
+    define(b, "ends_with", HasSuffix, 2, "text suffix")
+    define(b, "decode", Decode, 1, "data")
+    define(b, "to_hex", ToHex, 1, "data")
+    define(b, "from_hex", FromHex, 1, "text")
+    define(b, "json_parse", JsonParse, 1, "text")
+    define(b, "json_stringify", JsonStringify, 1, "value")
+
+    define(b, "print", Display(1, false), 0, null)
+    define(b, "println", Display(1, true), 0, null)
+    define(b, "eprint", Display(2, false), 0, null)
+    define(b, "eprintln", Display(2, true), 0, null)
+    define(b, "input", Input, 0, "prompt")
+    define(b, "lines", Lines, 0, "path keepends")
+    define(b, "read_stdin", Stdin, 0, "")
+    define(b, "write_stdout", Stdout, 1, "data")
+    define(b, "read_fd", ReadFd, 2, "fd count timeout_ms")
+    define(b, "write_fd", WriteFd, 2, "fd data")
+    define(b, "read_text", Read(false), 1, "path")
+    define(b, "read_bytes", Read(true), 1, "path")
+    define(b, "write_text", Write(S_STR), 2, "path text")
+    define(b, "write_bytes", Write(S_BYTES), 2, "path data")
+    define(b, "cwd", Cwd, 0, "")
+    define(b, "listdir", ListDir, 0, "path")
+    define(b, "tempdir", TempDir, 0, "parent")
+    define(b, "exists", Inspect(Exists), 1, "path")
+    define(b, "is_file", Inspect(IsKind(OS_REGULAR)), 1, "path")
+    define(b, "is_dir", Inspect(IsKind(OS_DIRECTORY)), 1, "path")
+    define(b, "is_link", Inspect(IsKind(OS_SYMLINK)), 1, "path")
+    define(b, "file_size", Inspect(FileSize), 1, "path")
+    define(b, "mkdir", Mkdir, 1, "path")
+    define(b, "unlink", Remove(false), 1, "path")
+    define(b, "rmdir", Remove(true), 1, "path")
+    define(b, "env", Env, 0, "name fallback")
+    define(b, "run", Run, 1, "argv options")
+    define(b, "time_ns", Clock(0), 0, "")
+    define(b, "monotonic_ns", Clock(1), 0, "")
+    define(b, "sleep_ms", Sleep, 1, "ms")
+    define(b, "assert", Assert, 1, "condition message")
+    define(b, "exit", Exit, 1, "status")
+
+    return table
+}
+
+pub fn lookup(table: *Registry, name: *u8) -> i64 {
+    var i = 0
+    while i < table.count {
+        if equal(table.entries[i].name, name) { return i }
+        i += 1
+    }
+    return -1
+}
+
+pub fn parameters(row: *Signature, n: i64) -> *u8 {
+    // range(end) and range(start, end, step) name their first slot differently.
+    match row.operation {
+        Range => if n == 1 { "end" } else { row.params }
+        _ => row.params
+    }
+}
+
+// An explicitly selected JIHOOP_LIB can supply a different runtime when
+// building a standalone executable. Check the ordered signatures once,
+// before executing any bytecode. Never reinterpret a row as another call.
+pub fn layout(a: *Arena, table: *Registry) -> *u8 {
+    let b = buffer(a)
+    var i = 0
+    while i < table.count {
+        let row = &table.entries[i]
+        append_string(b, row.name)
+        push(b, ':')
+        append_int(b, row.arity)
+        var param = row.params
+        var j = 0
+        while param != null && j < (row.arity >> 16) {
+            push(b, ' ')
+            append_string(b, param)
+            param += length(param) + 1
+            j += 1
+        }
+        push(b, '\n')
+        i += 1
+    }
+    return as_c_string(b)
+}

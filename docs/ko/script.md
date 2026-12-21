@@ -285,7 +285,7 @@ UTF-8 문자열의 길이와 인덱스는 유니코드 스칼라 값을 기준�
 | 집계 | `sum(xs, start = 0)`, `reduce(xs, initial, f)`, `any(xs, test)`, `all(xs, test)`. 불리언을 순회할 때는 검사 함수를 생략할 수 있습니다. |
 | 정렬 | `sorted(xs, key, reverse)`, `min(xs, key)`, `max(xs, key)`에서 키 함수를 생략하면 값 자체를 비교합니다. |
 | 검색 | `find(xs, item, start = 0)`은 `start`부터 찾은 첫 위치 또는 −1을 반환합니다. 음수는 끝에서부터 셉니다. `count(xs, item)`은 리스트의 일치 횟수나 문자열에서 겹치지 않는 일치 횟수를 반환합니다. |
-| 문자열 처리 | `trim(s)`, `split(s, separator)`, `join(parts, separator)`, `replace(s, old, new)`, `starts_with(s, prefix)`, `ends_with(s, suffix)` |
+| 문자열 처리 | `trim(s)`, `split(s, separator)`, `split_once(s, separator)`, `join(parts, separator)`, `replace(s, old, new)`, `starts_with(s, prefix)`, `ends_with(s, suffix)` |
 | 문자 | `ord(ch)`와 `chr(code)`로 문자와 유니코드 스칼라 값을 변환합니다. `lower(s)`, `upper(s)`, `casefold(s)`는 유니코드 18을 따릅니다. |
 | 수 계산 | `abs(x)`, `sqrt(x)`, `floor(x)`, `ceil(x)`. 제곱근은 실수, 내림과 올림은 정수를 반환합니다. |
 | 반올림 | `round(x)`는 가장 가까운 정수를 반환하며 중간값은 짝수로 반올림합니다. `round(x, digits)`는 입력의 타입을 유지합니다. `round(145, -1)`은 `140`, `round(2.675, 2)`는 `2.67`입니다. |
@@ -298,7 +298,18 @@ UTF-8 문자열의 길이와 인덱스는 유니코드 스칼라 값을 기준�
 결합 문자를 정규화하지 않습니다.
 
 `split(text)`는 연속된 유니코드 공백을 하나의 구분자로 처리합니다. 구분자를
-지정하면 빈 항목도 유지합니다. [단어 빈도 순위 예제](../../examples/script/top.jhps)는
+지정하면 빈 항목도 유지합니다. `split_once(text, separator)`는 첫 번째 구분자에서
+한 번만 나누고 `[앞부분, 뒷부분]`을 반환합니다. 구분자가 없으면 `[text, null]`을
+반환하므로 구분자 뒤가 비어 있는 경우와 구별할 수 있습니다. 문자열과 바이트열
+모두 사용할 수 있습니다. 구분자는 입력과 같은 타입이어야 하고 비어 있으면 안 됩니다.
+
+```jhps
+let key, value = "title=서울=봄".split_once("=")
+println(key, value)
+println("title=".split_once("="), "title".split_once("="))
+```
+
+[단어 빈도 순위 예제](../../examples/script/top.jhps)는
 표준 입력에 `casefold()`를 적용하고 `sorted(pairs, key=p => p[1], reverse=true)`로 빈도가 높은 단어부터
 나열합니다. 정렬은 새 리스트를 만들고 원소마다 키를 한 번만 계산합니다.
 키가 같은 원소의 순서는 유지하며 기본값은 오름차순입니다.
@@ -418,7 +429,7 @@ println(bytes("지후").decode())                   // 지후
 
 인덱싱, 순회, 슬라이스, 이어 붙이기, 반복은 바이트 단위로 동작합니다.
 `in`, `find`, `count`는 한 바이트를 나타내는 정수나 바이트열을 찾습니다.
-`split`, `join`, `replace`, `starts_with`, `ends_with`에는 구분자나 찾을 값도
+`split`, `split_once`, `join`, `replace`, `starts_with`, `ends_with`에는 구분자나 찾을 값도
 바이트열로 전달합니다. JSON에 담으려면 `to_hex`나 `decode`로 먼저 변환하세요.
 
 ## 리스트와 딕셔너리 컴프리헨션
@@ -525,6 +536,12 @@ println(json_stringify({"total": total}))  // {"total":42}
   시간이 지나면 `run`이 직접 실행한 자식 프로세스를 종료하고 종료를 확인한
   뒤 `catch`로 처리할 수 있는 오류를 냅니다. 자식이 따로 실행한 프로세스는
   계속 실행될 수 있습니다.
+- `read_fd(fd, count, timeout_ms = null)`는 열린 파일 디스크립터에서 최대
+  `count`바이트를 읽습니다. 더 적게 읽을 수 있으며 빈 바이트열은 파일 끝을 뜻합니다.
+  `count`는 1에서 1,073,741,823까지입니다. 리눅스에서 대기 시간을 0에서
+  2,147,483,647밀리초로 지정하면 시간 안에 읽을 수 없을 때 `null`을 반환합니다.
+  0은 즉시 확인합니다. `write_fd(fd, data)`는 주어진 바이트열을 모두 씁니다.
+  두 함수 모두 파일 디스크립터를 닫지 않으므로 호출자가 닫아야 합니다.
 - `http_get(url)`은 리눅스의 `PATH`에서 `curl`을 찾아 HTTP 또는 HTTPS로 텍스트를
   가져옵니다. 다른 기능에는 curl이 필요하지 않습니다. JSON 응답은
   `http_get(url) |> json_parse()`로 읽을 수 있습니다.
@@ -533,6 +550,20 @@ println(json_stringify({"total": total}))  // {"total":42}
   하위 프로세스와 디렉터리 관리 기능은 지원하지
   않습니다. 리눅스에서는 사용자의 권한으로
   스크립트를 실행하므로 신뢰하는 코드만 실행하세요.
+
+## 명령 실행 검사
+
+리눅스 명령줄 테스트에는 [@std/testing.jhps](../../lib/std/testing.jhps)의
+`run_checked`를 사용하세요. 예를 들어
+`run_checked(["cat"], {"input": "ok"}, stdout="ok", diagnostic="")`는 종료 코드 0,
+표준 출력 `ok`, 빈 표준 오류를 확인합니다. 두 번째 인자는 생략할 수 있으며
+`run`에 그대로 전달합니다. 결과는 `run`과 같은 딕셔너리입니다.
+
+`status=3`은 종료 코드가 3인지, `status=null`은 0이 아닌지 확인합니다.
+기본적으로 두 출력은 검사하지 않습니다. `stdout`은 정확히 일치해야 하고
+비어 있지 않은 `diagnostic`은 표준 오류에 포함되어야 합니다.
+`{"binary": true}`일 때는 기대값에 바이트열과 UTF-8 문자열을 모두 쓸 수 있습니다.
+불일치하면 명령과 종료 코드, 두 출력의 앞부분을 담은 오류를 냅니다.
 
 이 저장소에서 `./dev test`를 실행하면 [명령줄 테스트](../../tests/script_cli.jhps)가
 별도 프로세스로 컴파일러를 실행해 표준 출력과 진단을 확인합니다.
@@ -771,9 +802,16 @@ println(adjust(40))
 `jihoop-script build`를 바로 쓸 수 있습니다.
 
 [네이티브 예제](../../examples/script/native.jhps)는 [math.jhp](../../examples/script/math.jhp)의
-함수를 콜백으로 사용합니다. 공개된 일반 Jihoop 함수는 `i64`와 `bool` 인자를
-받고 두 타입 중 하나를 반환할 수 있습니다. 반환값이 없는 함수의 결과는
-Script에서 `null`입니다.
+함수를 콜백으로 사용합니다. 공개된 일반 Jihoop 함수는 `i64`, `u8`, `bool`을
+인자로 받거나 반환할 수 있습니다. Script에서는 바이트를 정수로 다룹니다.
+바이트 인자가 0에서 255 사이를 벗어나면 함수를 호출하기 전에 오류가 납니다.
+반환값이 없는 함수의 결과는 Script에서 `null`입니다.
+
+이 세 스칼라 타입의 필드만 있는 레코드도 반환할 수 있습니다. Script는 필드를
+선언 순서대로 담은 새 딕셔너리를 받습니다. 예를 들어 `i64` 필드 둘과 `bool`
+필드 하나를 가진 `Pipe`의 결과는 `pair.read_fd`, `pair.write_fd`, `pair.open`으로
+읽습니다. 컴파일러는 포인터, 중첩 레코드, 합 타입 필드를 거부합니다.
+[네이티브 선언](../../tests/bridge.jhp)과 [Script 예제](../../tests/bridge.jhps)를 참고하세요.
 
 ```jhps
 import "math.jhp" { square, even }
@@ -802,5 +840,6 @@ node scripts/wasi.cjs out/pipeline.wasm
 런타임을 하나의 리눅스 실행 파일이나 WASI 모듈에 담습니다. 결과물을 실행할
 때는 컴파일러, 소스 파일, Python이 필요하지 않습니다. 빌드하거나 `.jhp`
 함수를 호출할 때는 컴파일러와 함께 설치한 `@std` 소스가 필요합니다.
+독립 실행 파일은 바이트코드를 실행하기 전에 내장 함수의 순서와 시그니처를 확인합니다.
 리눅스에서는 `.jhp`를 가져오는 스크립트를 네이티브로 빌드해 실행합니다.
 WASI에서는 먼저 빌드한 다음 결과 모듈을 실행하세요.

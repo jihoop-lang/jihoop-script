@@ -138,25 +138,22 @@ pub fn parse(spec: list, argv: list = args) {
         let long = token[1] == "-"
         var k = 1
         while k < len(token) {
-            var name = "-" + token[k]
-            k += 1
-            if long {
-                k = find(token, "=")
-                if k < 0 { k = len(token) }
-                name = token[:k]
-            }
+            let name, attached = if long { token.split_once("=") } else { ["-" + token[k], null] }
+            k = if long { len(token) } else { k + 1 }
             if name == "-h" || name == "--help" {
-                if long && k < len(token) { throw "--help takes no value" }
+                if attached != null { throw "--help takes no value" }
                 return null
             }
             if !(name in options) { throw "unknown option {name}" }
             let item = options[name]
             if item.flag {
-                if long && k < len(token) { throw "{name} takes no value" }
+                if attached != null { throw "{name} takes no value" }
                 store(item, null)
                 continue
             }
-            if k < len(token) {
+            if attached != null {
+                store(item, attached)
+            } else if k < len(token) {
                 if token[k] == "=" { k += 1 }
                 store(item, token[k:])
             } else {

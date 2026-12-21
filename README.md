@@ -48,8 +48,9 @@ and [native calls](examples/script/native.jhps). Existing scripts use
 
 Use Linux x86-64 or AArch64 with Git, gzip and standard shell utilities.
 The first build fetches the [pinned jihoop sources](compiler/jihoop.lock).
-Set `JIHOOP` to choose an existing compiler. If none is installed, the build
-uses the seed in that checkout. Later builds can use the cached sources offline.
+The build uses the seed in that checkout even if an older compiler is on
+`PATH`. Set `JIHOOP` to choose a compatible compiler explicitly. Later builds
+can use the cached sources offline.
 
 ```sh
 ./dev

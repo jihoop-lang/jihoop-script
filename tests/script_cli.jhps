@@ -19,6 +19,12 @@ expect([compiler, "check", "-c", "let 숫자=3; let 숫자=4"], 1, "",
        ":1:19: error: duplicate binding 숫자")
 expect([compiler, "check", "-c", "let 합계 = 미등록"], 1, "", "unknown name 미등록")
 for code, message in [
+    [`fn f() {
+    let a = 1
+pub fn g() { 2 }`, "pub requires a file-level fn or let (block opened at 1:8)"],
+    [`fn f() {
+    if true {
+        42`, 'expected } (block opened at 2:13)'],
     ["yield 1", "yield outside a function"],
     ["sum(x for x in range(3), 2)", "parenthesize the generator expression"],
     ["sum(missing for x in [])", "unknown name missing"],
@@ -298,6 +304,8 @@ let errors = [
     [`fn f(a, b = 1) { a }; f(a=1, 2)`, "positional argument after named"],
     [`sorted([1, 2], revers=true)`, "unknown argument revers"],
     [`println(x=1)`, "positional arguments only"],
+    ["split_once('x')", "wrong number of arguments to split_once"],
+    ["split_once('x', sep='x')", "unknown argument sep"],
     ["println(len(1, 2))", "wrong number of arguments to len"],
     ["let x: nope = 0", "unknown type nope"],
     ["break", "require a loop"],
@@ -384,6 +392,14 @@ let runtime = [
     ['format(1.25, "d")', "integer format"],
     ['format("x", ".2f")', "numeric format"],
     ['format(1e308, "%")', "floating-point overflow"],
+    ["read_fd(-1, 1)", "invalid file descriptor"],
+    ["read_fd(0, 0)", "invalid read count"],
+    ["read_fd(0, 1 << 40)", "invalid read count"],
+    ["read_fd(0, 1, -1)", "invalid read timeout"],
+    ["read_fd(0, 1, 1 << 32)", "invalid read timeout"],
+    ["read_fd(2147483647, 1)", "cannot read input"],
+    ["write_fd(1, 'abc')", "expected bytes"],
+    ["write_fd(1 << 32, b'x')", "invalid file descriptor"],
     ["bytes([256])", "byte must be"],
     ["bytes([-1])", "byte must be"],
     ["bytes(-1)", "invalid byte length"],
@@ -415,6 +431,11 @@ let runtime = [
     ["pop([])", "empty list"],
     ["range(0, 10, 0)", "step cannot be zero"],
     ["int('9223372036854775808')", "does not fit i64"],
+    ["split_once(b'aa', b'')", "must not be empty"],
+    ["split_once('aa', b'a')", "expected str"],
+    ["split_once(b'aa', 'a')", "expected bytes"],
+    ["split_once(42, 'a')", "expected str"],
+    ["let f = split_once; f()", "wrong number of arguments to split_once"],
     ["split('aa', '')", "must not be empty"],
     ["json_parse('01')", "trailing data"],
     ["json_parse('[0,]')", "expected JSON value"],
@@ -499,6 +520,11 @@ write_text(native, `pub fn pick(flag: bool, x: i64) -> i64 { if flag { x } else 
 pub fn record() {}
 fn hidden() -> i64 { 42 }
 pub fn pointer(p: *u8) -> i64 { 42 }
+pub struct Link { address: *u8 }
+pub fn link() -> Link { zeroed(Link) }
+pub fn address() -> *u8 { null }
+pub struct Nested { child: Link }
+pub fn nested() -> Nested { zeroed(Nested) }
 `)
 write_text(helper, `import "native.jhp" { pick as select, record }
 let private = 40
@@ -538,8 +564,12 @@ write_text(script, 'import "native.jhp" as lib')
 expect([compiler, "check", script], 1, "", "module aliases require a .jhps file")
 write_text(script, 'import "native.jhp" { hidden }')
 expect([compiler, "check", script], 1, "", "private")
+for fn_name, problem in [["link", "record fields"], ["nested", "record fields"], ["address", "scalar record"]] {
+    write_text(script, 'import "native.jhp" { ' + fn_name + ' }')
+    expect([compiler, "check", script], 1, "", problem)
+}
 write_text(script, 'import "native.jhp" { pointer }')
-expect([compiler, "check", script], 1, "", "i64 or bool")
+expect([compiler, "check", script], 1, "", "i64, u8 or bool")
 write_text(script, 'import "native.jhp" { pick }; pick(flag=true, x=42)')
 expect([compiler, "check", script], 1, "", "native calls accept positional arguments only")
 write_text(script, 'import "native.jhp" { pick }; pick(0, 1)')
@@ -579,7 +609,7 @@ assert(read_text(data) == "after\n")
 fn snippets(path) {
     let parts = read_text(path).split("```jhps\n")
     let blocks = []
-    for i in range(1, len(parts)) { push(blocks, parts[i].split("```")[0]) }
+    for i in range(1, len(parts)) { push(blocks, parts[i].split_once("```")[0]) }
     blocks
 }
 let blocks = snippets("docs/script.md")

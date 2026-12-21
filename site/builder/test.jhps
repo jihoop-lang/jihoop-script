@@ -3,7 +3,7 @@ import "@std/path.jhps" as path
 fn search(index) {
     assert(any(index, e => e.heading == "@std/script.jhp"))
     assert(any(index, e => e.heading == "Machine"))
-    for keyword in ["csv_parse", "csv_dicts", "statistics.jhps"] {
+    for keyword in ["csv_parse", "csv_dicts", "statistics.jhps", "run_checked", "split_once", "read_fd"] {
         assert(any(index, e => keyword in e.text), keyword)
     }
 }

@@ -4,6 +4,13 @@ set -eu
 compiler="$PWD/out/jihoop-script"
 work=$(realpath "$1")/package-test
 mkdir "$work"
+# An older or locally reordered library must never run a different builtin.
+cp -R out/lib "$work/lib"
+sed -i 's/define(b, "len",/define(b, "old_len",/' "$work/lib/std/script/signatures.jhp"
+JIHOOP_LIB="$work/lib" "$compiler" build --offline -c 'println("unreachable")' -o "$work/mismatch"
+if "$work/mismatch" >"$work/output" 2>"$work/error"; then exit 1; fi
+test ! -s "$work/output"
+grep -q 'incompatible builtin signatures' "$work/error"
 cd "$work"
 git init -q -b main dep
 mkdir dep/src app

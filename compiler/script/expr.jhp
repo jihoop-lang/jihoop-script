@@ -37,7 +37,7 @@ fn sc_string(p: *Script, emit: bool) {
             if at(s) == 123 || at(s) == 125 { push(b, at(s)); advance(s) }
             else { push(b, escape(t, s)) }
         } else if quote == '"' && (ch == '{' || ch == '}') {
-            if s.data[s.pos] == ch { push(b, ch as i64); advance(s); continue }
+            if s.data[s.pos] == ch { push(b, ch); advance(s); continue }
             if ch == '}' { error(t, "use }} for a literal }") }
             if b.len > 0 {
                 if emit { sc_text(p, t, b.data, b.len) }
@@ -55,7 +55,7 @@ fn sc_string(p: *Script, emit: bool) {
             if !spelled(p.tok, "}") { error(p.tok, "expected } after interpolation") }
             // The source cursor is already past the closing brace.
             parts += 1
-        } else { push(b, ch as i64) }
+        } else { push(b, ch) }
     }
     let interpolate = parts > 0
     if b.len != 0 || !interpolate {
@@ -168,7 +168,7 @@ fn sc_call(p: *Script, site: *Token, callee: *ScriptName, initial: i64) {
         if named != 0 { error(site, "native calls accept positional arguments only") }
         // Native signatures are only available after module loading.
         if !spread {
-            let use = alloc(p.mem, size_of(ScriptCall)) as *ScriptCall
+            let use = alloc_one(ScriptCall, p.mem)
             use.site = site
             use.argc = n
             use.next = callee.native.calls
@@ -181,7 +181,7 @@ fn sc_call(p: *Script, site: *Token, callee: *ScriptName, initial: i64) {
             var params = p.pool.data + callee.params
             var arity = callee.arity
             if callee.slot < 0 {
-                params = builtin_parameters(callee.name, n)
+                params = bi.parameters(&p.builtins.entries[callee.builtin], n)
                 arity = n | (n << 16)
             }
             let problem = keyword_slots(p.mem, params, arity, names.data, n, named, null)
@@ -318,7 +318,7 @@ fn sc_postfix(p: *Script) -> *ScriptName {
             sc_text(p, key, key.text, key.size)
         } else { break }
         sc_emit(p, t, SC_INDEX, 0)
-        ref = alloc(p.mem, size_of(ScriptName)) as *ScriptName
+        ref = alloc_one(ScriptName, p.mem)
         ref.slot = -2
         ref.arity = -1
     }

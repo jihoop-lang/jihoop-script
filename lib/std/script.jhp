@@ -5,6 +5,7 @@ import "@std/arena.jhp" *
 import "@std/bytes.jhp" *
 import "@std/io.jhp" *
 import "script/ops.jhp" *
+import "script/signatures.jhp" as bi
 
 pub struct Value {
     kind: i64
@@ -44,6 +45,7 @@ struct Handler {
 
 pub struct Machine {
     store: *Arena
+    builtins: bi.Registry
     readers: *LineReader
     spare: *LineReader
     parked: *LineReader
@@ -132,7 +134,7 @@ pub fn number(n: i64) -> Value { scalar(S_INT, n) }
 pub fn boolean(b: bool) -> Value { scalar(S_BOOL, b as i64) }
 pub fn none() -> Value { scalar(S_NULL, 0) }
 
-fn object(a: *Arena) -> *Object { alloc(a, size_of(Object)) as *Object }
+fn object(a: *Arena) -> *Object { alloc_one(Object, a) }
 
 fn container(m: *Machine, kind: i64) -> Value {
     var v = scalar(kind, 0)
@@ -195,15 +197,14 @@ fn collect(m: *Machine) {
         obj.parent = move_object(a, &work, obj.parent)
         if obj.data != null { obj.data = substring(a, obj.data, obj.len) }
         if obj.items != null {
-            let size = obj.cap * size_of(Value)
-            let items = alloc(a, size) as *Value
-            copy_bytes(items as *u8, obj.items as *u8, obj.len * size_of(Value))
+            let items = alloc_array(Value, a, obj.cap)
+            copy_array(items, obj.items, obj.len)
             obj.items = items
             move_values(a, &work, items, obj.len)
         }
         if obj.index != null {
-            let index = alloc(a, obj.cap * 8) as *i64
-            copy_bytes(index as *u8, obj.index as *u8, obj.cap * 8)
+            let index = alloc_array(i64, a, obj.cap)
+            copy_array(index, obj.index, obj.cap)
             obj.index = index
         }
     }
@@ -220,8 +221,8 @@ include "script/float.jhp"
 pub struct FloatScratch { words: *i64, digits: *u8 }
 
 pub fn float_scratch(a: *Arena) -> *FloatScratch {
-    let s = alloc(a, size_of(FloatScratch)) as *FloatScratch
-    s.words = alloc(a, 256 * 8) as *i64
+    let s = alloc_one(FloatScratch, a)
+    s.words = alloc_array(i64, a, 256)
     s.digits = alloc(a, 800)
     return s
 }
@@ -268,15 +269,16 @@ pub fn valid_format(data: *u8, len: i64) -> bool {
 }
 
 pub fn machine(a: *Arena, argc: i64, argv: **u8) -> *Machine {
-    let m = alloc(a, size_of(Machine)) as *Machine
+    let m = alloc_one(Machine, a)
     m.store = a
+    m.builtins = bi.registry(a)
     m.heap = arena()
     m.floats = float_scratch(a)
     m.threshold = 0x100000
     m.reader_limit = 8
-    m.stack = alloc(a, STACK_LIMIT * size_of(Value)) as *Value
-    m.calls = alloc(a, CALL_LIMIT * size_of(Call)) as *Call
-    m.handlers = alloc(a, CALL_LIMIT * size_of(Handler)) as *Handler
+    m.stack = alloc_array(Value, a, STACK_LIMIT)
+    m.calls = alloc_array(Call, a, CALL_LIMIT)
+    m.handlers = alloc_array(Handler, a, CALL_LIMIT)
     m.env = argv + argc + 1
     m.globals = object(m.heap)
     let args = container(m, S_LIST)
@@ -310,10 +312,29 @@ pub fn evaluate(m: *Machine, code: *i64, pool: *u8, start: i64, slots: i64,
 
 pub fn require(m: *Machine, value: Value, kind: i64) -> bool { expect(m, value, kind) }
 
-pub fn run(code: *u8, size: i64, pool: *u8, slots: i64, argc: i64, argv: **u8,
+pub fn require_byte(m: *Machine, value: Value) -> bool {
+    if !expect(m, value, S_INT) { return false }
+    if value.n >= 0 && value.n <= 255 { return true }
+    fail(m, "byte must be in range 0 to 255");
+    return false
+}
+
+pub fn record(m: *Machine) -> Value { container(m, S_DICT) }
+
+pub fn record_field(m: *Machine, fields: Value, key: i64, item: Value) {
+    set_key(m, fields.obj, string(m, m.pool + key), item)
+}
+
+pub fn run(code: *u8, size: i64, pool: *u8, slots: i64, argc: i64, argv: **u8, layout: *u8,
            comptime native: fn(*Machine, i64, *Value) -> Value) -> i64 {
     let a = arena()
     let m = machine(a, argc, argv)
+    if layout != null && !equal(layout, bi.layout(a, &m.builtins)) {
+        put(2, "jihoop-script: incompatible builtin signatures, rebuild with a matching JIHOOP_LIB\n")
+        release(m.heap)
+        release(a)
+        return 1
+    }
     // The compiler's Buffer is word-aligned. Literal bytes in an ELF or
     // WASI image can follow an arbitrary number of other string bytes.
     var words = code as *i64

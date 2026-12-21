@@ -281,7 +281,7 @@ Slicing a range produces another constant-space range.
 | Combine | `sum(xs, start = 0)`, `reduce(xs, initial, f)`, `any(xs, test)`, `all(xs, test)`. Omit the test for a sequence of booleans. |
 | Order | `sorted(xs, key, reverse)`, `min(xs, key)`, `max(xs, key)`. Omit the key to compare the values themselves. |
 | Search | `find(xs, item, start = 0)` gives the first index at or after `start`, or −1. Negative starts count from the end. `count(xs, item)` counts matches in lists or non-overlapping matches in strings. |
-| Work with text | `trim(s)`, `split(s, separator)`, `join(parts, separator)`, `replace(s, old, new)`, `starts_with(s, prefix)`, `ends_with(s, suffix)` |
+| Work with text | `trim(s)`, `split(s, separator)`, `split_once(s, separator)`, `join(parts, separator)`, `replace(s, old, new)`, `starts_with(s, prefix)`, `ends_with(s, suffix)` |
 | Characters | `ord(ch)` and `chr(code)` convert between a character and a Unicode scalar. `lower(s)`, `upper(s)` and `casefold(s)` use Unicode 18. |
 | Numbers | `abs(x)`, `sqrt(x)`, `floor(x)`, `ceil(x)`. The square root returns a float. Floor and ceiling return integers. |
 | Rounding | `round(x)` returns the nearest integer, with ties to even. `round(x, digits)` keeps the input type. `round(145, -1)` gives `140`, and `round(2.675, 2)` gives `2.67`. |
@@ -293,7 +293,18 @@ compare folded strings. Both `"Straße".casefold()` and `"STRASSE".casefold()`
 give `"strasse"`. These operations do not normalize accents.
 
 `split(text)` splits on runs of Unicode whitespace. Giving an explicit
-separator keeps empty fields. The [word ranking example](../examples/script/top.jhps)
+separator keeps empty fields. `split_once(text, separator)` stops at the first
+match and returns `[before, after]`. A missing separator gives `[text, null]`.
+Use a nonempty separator of the same type as the input, either `str` or
+`bytes`. An empty suffix is distinct from a missing separator.
+
+```jhps
+let key, value = "title=서울=봄".split_once("=")
+println(key, value)
+println("title=".split_once("="), "title".split_once("="))
+```
+
+The [word ranking example](../examples/script/top.jhps)
 folds standard input and uses `sorted(pairs, key=p => p[1], reverse=true)` to rank
 the pairs by descending frequency. Sorting creates a new list, computes
 each key once and preserves the order of ties. The default is ascending.
@@ -413,7 +424,7 @@ complement. Values must fit the chosen width and the Script integer range.
 
 Indexing, iteration, slicing, concatenation and repetition work on bytes.
 `in`, `find` and `count` accept a byte number or another byte sequence.
-`split`, `join`, `replace`, `starts_with` and `ends_with` accept bytes
+`split`, `split_once`, `join`, `replace`, `starts_with` and `ends_with` accept bytes
 with byte separators, prefixes or suffixes. Use `to_hex` or `decode`
 before encoding bytes as JSON.
 
@@ -524,6 +535,12 @@ println(json_stringify({"total": total}))  // {"total":42}
   applies to the direct child. When it expires, `run` terminates that
   child, waits for it to exit and raises an error that `catch` can handle.
   Processes started by the child can continue to run.
+- `read_fd(fd, count, timeout_ms = null)` reads up to `count` bytes from an open
+  descriptor. It can return fewer bytes. Empty bytes mean EOF. The count must
+  be between 1 and 1,073,741,823. On Linux, a timeout of 0 to 2,147,483,647 ms
+  returns `null` if the descriptor is still unreadable. Zero polls immediately.
+  `write_fd(fd, data)` writes all the supplied bytes. Both calls leave the
+  descriptor open. The caller is responsible for closing it.
 - `http_get(url)` uses `curl` on the Linux `PATH` to fetch HTTP or HTTPS
   text. Other operations do not require curl. For a JSON endpoint use
   `http_get(url) |> json_parse()`.
@@ -532,6 +549,19 @@ println(json_stringify({"total": total}))  // {"total":42}
   Subprocesses and directory management require Linux.
   On Linux, scripts run with your permissions.
   Run trusted code.
+
+## Testing commands
+
+Import `run_checked` from [@std/testing.jhps](../lib/std/testing.jhps) for Linux
+CLI tests. For example, `run_checked(["cat"], {"input": "ok"}, stdout="ok", diagnostic="")`
+requires status zero, exact output and empty standard error. The optional
+second argument is passed directly to `run`. The result is the same dictionary.
+
+Set `status=3` to expect a particular exit status or `status=null` to require
+any nonzero exit. By default both output streams are unchecked. A nonempty
+`diagnostic` must occur in stderr. With `{"binary": true}`, expectations can
+be bytes or UTF-8 text. A mismatch raises an error with the command, exit
+status and a preview of each stream.
 
 Run `./dev test` in this repository to see [the CLI tests](../tests/script_cli.jhps)
 launch the compiler and check its output and diagnostics. The
@@ -770,8 +800,16 @@ or `jihoop-script build` from the project directory.
 
 The [native example](../examples/script/native.jhps) uses functions from
 [math.jhp](../examples/script/math.jhp) as callbacks. Plain public Jihoop
-functions can take `i64` and `bool` and return either type or no value.
+functions can take and return `i64`, `u8` and `bool`. A byte is an integer in
+Script. A value outside 0 to 255 raises an error before the native call.
 A function without a result returns `null` to Script.
+
+A native function can also return a record containing only those three scalar
+types. Script receives a fresh dictionary in declaration order. For instance,
+a returned `Pipe` with two `i64` fields and a `bool` can be read as
+`pair.read_fd`, `pair.write_fd` and `pair.open`. The compiler rejects pointer,
+nested record and sum fields. See the [native declarations](../tests/bridge.jhp)
+and their [Script client](../tests/bridge.jhps).
 
 ```jhps
 import "math.jhp" { square, even }
@@ -800,6 +838,7 @@ the caller locations. For `.jhp` files, pass `--lib`, `--incremental` and `--wat
 objects, including cycles. `build` embeds the same bytecode and runtime
 into one Linux executable or WASI module. The result runs independently
 of the compiler, source files and Python. Building and calling `.jhp`
-functions use the matching installed `@std` sources. A script with
+functions use the matching installed `@std` sources. A standalone program
+checks the ordered builtin signatures before running its bytecode. A script with
 `.jhp` imports runs through the native build path on Linux. For WASI,
 build it first and run the resulting module.

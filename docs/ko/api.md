@@ -15,8 +15,13 @@
 | [path](../../lib/std/path.jhps) | [경로와 파일 검색](script.md#경로와-파일-검색) |
 | [re](../../lib/std/re.jhps) | [정규식](script.md#정규식) |
 | [statistics](../../lib/std/statistics.jhps) | [기술 통계](script.md#기술-통계) |
+| [testing](../../lib/std/testing.jhps) | [명령 실행 검사](script.md#명령-실행-검사) |
 
 ## 구현 읽기
+
+[내장 함수 표](../../lib/std/script/signatures.jhp)에 함수 이름과 인자 수, 키워드를
+정의합니다. [실행부](../../lib/std/script/builtins.jhp)는 연산 타입을 패턴 매칭하며
+처리하지 않은 경우가 있으면 컴파일러가 검출합니다.
 
 [컴파일러](../../compiler/script/compiler.jhp)는 소스를 바이트코드로 바꿉니다.
 [가상 머신](../../lib/std/script.jhp)이 바이트코드를 실행하고, [네이티브 연결 코드](../../compiler/script/link.jhp)가

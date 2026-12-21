@@ -11,6 +11,7 @@ runner=$(realpath "$(command -v "$runner")")
 node=${NODE:-node}
 export NODE_NO_WARNINGS=1
 cp -R out/lib docs examples/script "$work/"
+cp tests/bridge.jhp tests/bridge.jhps "$work/script/"
 tools=$PWD/out/bin
 run_host() {
     # Script bytecode retains filenames. Pass identical relative paths on every host.
@@ -21,10 +22,11 @@ run_host() {
     esac
 }
 for host in "$(uname -m)" "$other" wasm32; do
+    run_host -c 'let cut = split_once; assert(cut(separator="::", text="가::나::다") == ["가","나::다"] && b"x".split_once(b"y") == [b"x", null])'
     run_host doc script | cmp docs/script.md -
     test "$(run_host -c 'import "@std/csv.jhps" { csv_parse }; println(csv_parse("one,42")[0][1])')" = 42
     test "$(run_host run --offline "script/pipeline.jhps")" = 20
-    for example in pipeline native sales; do
+    for example in pipeline native sales bridge; do
         for target in "$(uname -m)" "$other" wasm32; do
             name="$example-$target"
             run_host build --offline --target "$target" "script/$example.jhps" -o "partial"
@@ -38,7 +40,7 @@ for host in "$(uname -m)" "$other" wasm32; do
     done
     echo "$host built matching images for all three targets"
 done
-for example in pipeline native sales; do
+for example in pipeline native sales bridge; do
     "$work/$example-$(uname -m)" > "$work/expected"
     "$runner" "$work/$example-$other" | cmp "$work/expected" -
     "$node" scripts/wasi.cjs "$work/$example-wasm32" | cmp "$work/expected" -

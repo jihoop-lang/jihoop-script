@@ -47,16 +47,16 @@ fn json_string(j: *Json) -> Value {
         j.pos += 1
         if ch == '"' { return finish_text(j.m, b) }
         if ch < 32 { return fail(j.m, "control byte in JSON string") }
-        if ch != '\\' { push(b, ch as i64); continue }
+        if ch != '\\' { push(b, ch); continue }
         if j.pos == j.end { break }
         let c = j.data[j.pos]
         j.pos += 1
-        if c == '"' || c == '\\' || c == '/' { push(b, c as i64) }
-        else if c == 'n' { push(b, 10) }
-        else if c == 'r' { push(b, 13) }
-        else if c == 't' { push(b, 9) }
-        else if c == 'b' { push(b, 8) }
-        else if c == 'f' { push(b, 12) }
+        if c == '"' || c == '\\' || c == '/' { push(b, c) }
+        else if c == 'n' { push(b, '\n') }
+        else if c == 'r' { push(b, '\r') }
+        else if c == 't' { push(b, '\t') }
+        else if c == 'b' { push(b, '\x08') }
+        else if c == 'f' { push(b, '\x0c') }
         else if c != 'u' || !unicode_escape(j, b) { return fail(j.m, "invalid JSON escape") }
     }
     return fail(j.m, "unterminated JSON string")
@@ -64,7 +64,7 @@ fn json_string(j: *Json) -> Value {
 
 fn json_word(j: *Json, word: *u8) -> bool {
     let n = length(word)
-    if j.pos + n > j.end || !bytes_match(j.data + j.pos, word, n) { return false }
+    if j.pos + n > j.end || !equal_bytes(j.data + j.pos, word, n) { return false }
     j.pos += n
     return true
 }

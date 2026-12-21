@@ -1,0 +1,17 @@
+import "bridge.jhp" { measure as sample, byte_identity, limits }
+let a = sample(255, -213)
+assert(a == {"code": 255, "ok": true, "pool": 255, "signatures": 42})
+assert(a.keys() == ["code", "ok", "pool", "signatures"])
+a.code = 12
+assert(sample(255, 0).code == 255 && !sample(0, 1).ok)
+let native = sample
+assert(native(...[1, -4]).signatures == -3)
+assert(limits() == {"left": -9223372036854775808, "right": true})
+assert(byte_identity(0) == 0 && byte_identity(255) == 255)
+for n in [-1, 256] {
+    assert(try { byte_identity(n); false } catch e { "0 to 255" in e.message })
+}
+assert(try { byte_identity(true); false } catch e { "expected int" in e.message })
+assert("한::두::세".split_once("::") == ["한", "두::세"])
+assert(b"\xff\0".split_once(b"\0") == [b"\xff", b""])
+write_fd(1, b"bridge ok\n")

@@ -9,36 +9,27 @@ fn sc_location(p: *Script, site: *Token, source: *Source) {
 // distinct slots of the shared global frame, even when two files use the
 // same local names. Emit initialization code at the first import only.
 fn sc_file(p: *Script, path: *u8, site: *Token) -> *ScriptFile {
-    let stat = alloc(p.mem, 144) as *i64
-    let status = os_stat(path, stat, 0)
-    check_package_source(site, status, stat)
-    let known = status == 0 && stat[1] != 0
-    var key = path
-    if !known && HOST_TARGET == WASM32 {
-        let normalized = path_below(p.mem, ".", ".", path)
-        if normalized != null { key = normalized }
-    }
+    let id = source_identity(p.mem, path, site)
     var old = p.files
     while old != null {
         let s = old.source
-        if equal(s.key, key) || (known && stat[0] == s.device && stat[1] == s.inode) {
+        if same_source(id, s.identity) {
             if s.active { error(site, "cyclic script import") }
             return old
         }
         old = old.next
     }
-    let file = alloc(p.mem, size_of(ScriptFile)) as *ScriptFile
+    let file = alloc_one(ScriptFile, p.mem)
     let s = read_source(p.mem, path)
     file.source = s
-    s.key = key
-    if known { s.device = stat[0]; s.inode = stat[1] }
+    s.identity = id
     file.next = p.files
     p.files = file
     return file
 }
 
 fn sc_load(p: *Script, path: *Token) -> *ScriptFile {
-    if p.owner != null && path.text[0] == '@' && !starts_with(path.text, "@std/") {
+    if p.owner != null && path.text[0] == '@' && !has_prefix(path.text, "@std/") {
         prepare_imports(p.project)
     }
     let previous = p.owner
@@ -58,7 +49,7 @@ fn sc_load(p: *Script, path: *Token) -> *ScriptFile {
     }
     let tok = p.tok
     let prev = p.prev
-    p.scope = alloc(p.mem, size_of(ScriptScope)) as *ScriptScope
+    p.scope = alloc_one(ScriptScope, p.mem)
     p.scope.names = p.prelude
     p.scope.slots = scope.slots
     p.owner = owner

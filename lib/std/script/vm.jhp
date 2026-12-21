@@ -192,11 +192,11 @@ fn append_stream(m: *Machine, spec: i64) {
 fn place_arguments(m: *Machine, params: *u8, arity: i64, args: *Value, spec: i64) -> *Value {
     let argc = spec & 65535
     let named = (spec >> 16) & 65535
-    let slots = alloc(m.heap, named * 8) as *i64
+    let slots = alloc_array(i64, m.heap, named)
     let problem = keyword_slots(m.heap, params, arity, m.pool + (spec >> 32), argc, named, slots)
     if problem != null { fail(m, problem); return null }
-    let placed = alloc(m.heap, ((arity >> 16) & 65535) * size_of(Value)) as *Value
-    copy_bytes(placed as *u8, args as *u8, (argc - named) * size_of(Value))
+    let placed = alloc_array(Value, m.heap, (arity >> 16) & 65535)
+    copy_array(placed, args, argc - named)
     var i = 0
     while i < named {
         placed[slots[i]] = args[argc - named + i]
@@ -211,34 +211,16 @@ fn invoke(m: *Machine, spec: i64, comptime native: fn(*Machine, i64, *Value) -> 
     let fnval = m.stack[start]
     var args = m.stack + (start + 1)
     if fnval.kind == S_BUILTIN {
-        // The compiler resolved the arity with the name. Keep the check
-        // for indirect calls without repeating a string lookup on each call.
-        let name = m.pool + (fnval.n & 0xffffffff)
-        let arity = (fnval.n >> 32) & 0xffffffff
-        if !accepts(arity, argc) {
-            fail(m, join(m.heap, "wrong number of arguments to ", name));
+        let row = &m.builtins.entries[fnval.n]
+        if !accepts(row.arity, argc) {
+            fail(m, join(m.heap, "wrong number of arguments to ", row.name));
             return
         }
         if spec != argc {
-            args = place_arguments(m, builtin_parameters(name, argc), argc | (argc << 16), args, spec)
+            args = place_arguments(m, bi.parameters(row, argc), argc | (argc << 16), args, spec)
             if m.failed { return }
         }
-        if equal(name, "next") {
-            if !expect(m, args[0], S_GENERATOR) { return }
-            let v = args[0]
-            m.stack[start] = v
-            m.stack[start + 1] = if argc == 2 { args[1] } else { zeroed(Value) }
-            m.top = start + 2
-            resume_generator(m, v.obj, -1)
-            return
-        }
-        if argc == 2 && args[1].kind == S_GENERATOR &&
-            (equal(name, "write_text") || equal(name, "write_bytes")) {
-            write_stream(m, start, args[0], args[1], if equal(name, "write_text") { S_STR } else { S_BYTES })
-            return
-        }
-        m.stack[start] = builtin(m, name, args, argc)
-        m.top = start + 1
+        call_builtin(m, start, row.operation, args, argc)
         return
     }
     if !expect(m, fnval, S_FN) { return }
@@ -267,7 +249,7 @@ fn invoke(m: *Machine, spec: i64, comptime native: fn(*Machine, i64, *Value) -> 
         if positional > fixed {
             let count = positional - fixed
             grow(m, extra.obj, count)
-            copy_bytes(extra.obj.items as *u8, (args + fixed) as *u8, count * size_of(Value))
+            copy_array(extra.obj.items, args + fixed, count)
             extra.obj.len = count
             supplied = fixed
         }
@@ -287,7 +269,7 @@ fn invoke(m: *Machine, spec: i64, comptime native: fn(*Machine, i64, *Value) -> 
     m.top = start
     m.pc = fnval.n + 1
     enter(m, fnval.obj, info & 0xffffffff, start)
-    copy_bytes(m.scope.items as *u8, args as *u8, supplied * size_of(Value))
+    copy_array(m.scope.items, args, supplied)
     if rest { m.scope.items[fixed] = extra }
 }
 
@@ -396,7 +378,7 @@ fn interpret(m: *Machine, comptime native: fn(*Machine, i64, *Value) -> Value) -
         else if op == SC_APPLY {
             let values = stack[t - 1].obj
             if values.len >= STACK_LIMIT - (t - 1) { fail(m, "too many arguments"); continue }
-            copy_bytes((stack + (t - 1)) as *u8, values.items as *u8, values.len * size_of(Value))
+            copy_array(stack + (t - 1), values.items, values.len)
             m.top = t - 1 + values.len
             invoke(m, arg | values.len, native)
         }

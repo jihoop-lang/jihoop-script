@@ -1,0 +1,40 @@
+// Process assertions for CLI tests. Pass the original options through to
+// run(), including input, cwd, env, timeout_ms and binary mode.
+fn expected(value, binary) {
+    if value == null { return null }
+    if binary && type(value) == "str" { return bytes(value) }
+    if type(value) != (if binary { "bytes" } else { "str" }) {
+        throw "expected text or, in binary mode, bytes"
+    }
+    value
+}
+
+fn preview(data) {
+    if len(data) <= 1024 { return str([data]) }
+    "{[data[:1024]]}… ({len(data)} total)"
+}
+
+// null status means any nonzero exit. stdout is exact, diagnostic is
+// contained in stderr. An empty diagnostic requires empty stderr.
+pub fn run_checked(argv: list, options = null, status = 0, stdout = null, diagnostic = null) -> dict {
+    if status != null && type(status) != "int" { throw "expected an integer status or null" }
+    let binary = options != null && options.get("binary", false)
+    let output = expected(stdout, binary)
+    let error = expected(diagnostic, binary)
+    let result = run(argv, options)
+    var problem = ""
+    if status == null {
+        if result.status == 0 { problem = "expected a nonzero exit" }
+    } else if result.status != status { problem = "expected status {status}" }
+    if problem == "" && output != null && result.stdout != output {
+        problem = "expected stdout {preview(output)}"
+    }
+    if problem == "" && error != null {
+        if len(error) == 0 && len(result.stderr) != 0 { problem = "expected empty stderr" }
+        else if !(error in result.stderr) { problem = "expected diagnostic {preview(error)}" }
+    }
+    if problem != "" {
+        throw "{argv} exited with {result.status}, {problem}\nstdout {preview(result.stdout)}\nstderr {preview(result.stderr)}"
+    }
+    result
+}

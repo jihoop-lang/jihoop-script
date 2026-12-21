@@ -6,28 +6,13 @@ fn expect(m: *Machine, value: Value, kind: i64) -> bool {
 }
 
 fn grow(m: *Machine, obj: *Object, need: i64) {
-    if need <= obj.cap { return }
-    var cap = 4
-    while cap < need { cap *= 2 }
-    let data = alloc(m.heap, cap * size_of(Value)) as *Value
-    copy_bytes(data as *u8, obj.items as *u8, obj.len * size_of(Value))
-    obj.items = data
-    obj.cap = cap
+    reserve_array(m.heap, &obj.items, obj.len, &obj.cap, need)
 }
 
 fn add_item(m: *Machine, obj: *Object, item: Value) {
     grow(m, obj, obj.len + 1)
     obj.items[obj.len] = item
     obj.len += 1
-}
-
-fn bytes_match(a: *u8, b: *u8, size: i64) -> bool {
-    var i = 0
-    while i < size {
-        if a[i] != b[i] { return false }
-        i += 1
-    }
-    return true
 }
 
 fn same_scalar(a: Value, b: Value) -> bool {
@@ -38,7 +23,7 @@ fn same_scalar(a: Value, b: Value) -> bool {
     if a.kind != b.kind || a.n != b.n { return false }
     if a.obj == b.obj { return true }
     if a.kind == S_STR || a.kind == S_BYTES {
-        return a.obj.len == b.obj.len && bytes_match(a.obj.data, b.obj.data, a.obj.len)
+        return a.obj.len == b.obj.len && equal_bytes(a.obj.data, b.obj.data, a.obj.len)
     }
     if a.kind == S_RANGE { return a.obj.base == b.obj.base && a.obj.step == b.obj.step }
     return false
@@ -93,7 +78,7 @@ fn set_key(m: *Machine, d: *Object, key: Value, value: Value) {
     }
     if d.len == d.cap {
         grow(m, d, d.len + 2)
-        d.index = alloc(m.heap, d.cap * 8) as *i64
+        d.index = alloc_array(i64, m.heap, d.cap)
         var i = 0
         while i < d.len {
             d.index[key_slot(d, d.items[i])] = i + 1
@@ -110,7 +95,6 @@ struct Pair { a: *Object, b: *Object, outer: *Pair }
 
 fn same_value(m: *Machine, a: Value, b: Value, outer: *Pair, depth: i64) -> bool {
     if a.kind != b.kind { return same_scalar(a, b) }
-    if a.kind == S_BUILTIN { return equal(m.pool + (a.n & 0xffffffff), m.pool + (b.n & 0xffffffff)) }
     if a.kind == S_SET { return a.obj.len == b.obj.len && subset(a.obj, b.obj) }
     if a.kind != S_LIST && a.kind != S_DICT { return same_scalar(a, b) }
     if a.obj == b.obj { return true }

@@ -14,8 +14,7 @@ fn make_bytes(m: *Machine, v: Value) -> Value {
     var pos = 0
     while pos < n {
         let item = advance_item(m, v, &pos)
-        if !expect(m, item, S_INT) { return none() }
-        if item.n < 0 || item.n > 255 { return fail(m, "byte must be in range 0 to 255") }
+        if !require_byte(m, item) { return none() }
         data[pos - 1] = item.n as u8
     }
     return owned_data(m, S_BYTES, data, n)

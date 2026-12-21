@@ -61,7 +61,7 @@ fn radix_digits(b: *Buffer, n: i64, radix: i64, upper: bool) {
     if upper { table = "0123456789ABCDEF" }
     var x = if n > 0 { -n } else { n }
     while true {
-        push(b, table[-(x % radix)] as i64)
+        push(b, table[-(x % radix)])
         x = x / radix
         if x == 0 { break }
     }
@@ -83,20 +83,20 @@ fn decimal_digits(s: *FloatScratch, b: *Buffer, mag: i64, f: *FormatSpec) {
     let point = if sci { 0 } else { exp }
     var i = if point > 0 { point } else { 0 }
     while i >= -precision {
-        if i == -1 { push(b, 46) }
+        if i == -1 { push(b, '.') }
         let index = point - i
-        if index < 0 || index >= count { push(b, 48) }
-        else { push(b, s.digits[index] as i64) }
+        if index < 0 || index >= count { push(b, '0') }
+        else { push(b, s.digits[index]) }
         i -= 1
     }
-    if precision == 0 && f.alternate { push(b, 46) }
+    if precision == 0 && f.alternate { push(b, '.') }
     if sci {
-        push(b, f.kind as i64)
-        if exp < 0 { push(b, 45); exp = -exp } else { push(b, 43) }
-        if exp < 10 { push(b, 48) }
-        decimal(b, exp)
+        push(b, f.kind)
+        if exp < 0 { push(b, '-'); exp = -exp } else { push(b, '+') }
+        if exp < 10 { push(b, '0') }
+        append_int(b, exp)
     }
-    if f.kind == '%' { push(b, 37) }
+    if f.kind == '%' { push(b, '%') }
 }
 
 fn padding(b: *Buffer, fill: *u8, n: i64) {
@@ -118,8 +118,8 @@ fn grouped(m: *Machine, f: *FormatSpec, b: *Buffer, prefix: i64, chunk: i64) -> 
     let out = buffer(m.heap)
     var i = count
     while i > 0 {
-        if i != count && i % chunk == 0 { push(out, f.group as i64) }
-        if i > end { push(out, 48) } else { push(out, b.data[end - i] as i64) }
+        if i != count && i % chunk == 0 { push(out, f.group) }
+        if i > end { push(out, '0') } else { push(out, b.data[end - i]) }
         i -= 1
     }
     append(out, b.data + end, b.len - end)
@@ -157,8 +157,8 @@ fn formatted(m: *Machine, v: Value, spec: *u8, n: i64) -> Value {
         }
         append(body, value.obj.data, bytes)
     } else {
-        if v.n < 0 { push(prefix, 45) }
-        else if f.sign == '+' || f.sign == ' ' { push(prefix, f.sign as i64) }
+        if v.n < 0 { push(prefix, '-') }
+        else if f.sign == '+' || f.sign == ' ' { push(prefix, f.sign) }
         var chunk = 3
         if c == 'f' || c == 'e' || c == 'E' || c == '%' {
             var mag = if v.kind == S_INT { as_float(v.n) & FP_ABS } else { v.n & FP_ABS }
@@ -180,7 +180,7 @@ fn formatted(m: *Machine, v: Value, spec: *u8, n: i64) -> Value {
             var radix = 16
             if c == 'b' { radix = 2 }
             if c == 'o' { radix = 8 }
-            if f.alternate { push(prefix, 48); push(prefix, c as i64) }
+            if f.alternate { push(prefix, '0'); push(prefix, c) }
             radix_digits(body, v.n, radix, c == 'X')
         }
         if f.group != 0 { body = grouped(m, &f, body, prefix.len, chunk) }

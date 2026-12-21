@@ -1,11 +1,11 @@
 // Inspect the loadable code emitted for each target.
+import "@std/testing.jhps" { run_checked }
 let environment = env()
-environment.JIHOOP_LIB = "{cwd()}/out/lib"
+// Each compiler must link against its own private bytecode runtime.
+environment.pop("JIHOOP_LIB", null)
 
 pub fn code_bytes(compiler, source, target, dest) {
-    let result = run([compiler, "build", "-O3", "--target", target, source, "-o", dest],
-                     {"env": environment})
-    assert(result.status == 0, result.stderr)
+    run_checked([compiler, "build", "-O3", "--target", target, source, "-o", dest], {"env": environment})
     let data = read_bytes(dest)
     if target == "wasm32" {
         assert(data.starts_with(b"\0asm\x01\0\0\0"), "invalid Wasm header")

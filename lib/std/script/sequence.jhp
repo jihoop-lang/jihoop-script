@@ -14,7 +14,7 @@ fn advance_item(m: *Machine, v: Value, cursor: *i64) -> Value {
 }
 
 fn zip_values(m: *Machine, args: *Value, n: i64) -> Value {
-    let cursors = alloc(m.heap, n * 8) as *i64
+    let cursors = alloc_array(i64, m.heap, n)
     var count = size(m, args[0])
     var i = 1
     while i < n {

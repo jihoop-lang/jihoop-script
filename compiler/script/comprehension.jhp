@@ -81,7 +81,7 @@ fn sc_clause(p: *Script, head: *ScriptCursor, mode: i64, depth: i64) {
     while sc_eat(p, "if") {
         let test = p.prev
         sc_expr(p, 0);
-        let f = alloc(p.mem, size_of(Fixup)) as *Fixup
+        let f = alloc_one(Fixup, p.mem)
         f.next = skips
         f.offset = sc_pc(p)
         skips = f

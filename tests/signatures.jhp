@@ -1,0 +1,43 @@
+// Duplicate names would leave the later row unreachable. Each fixed
+// keyword must also map to its own argument slot in direct and indirect calls.
+import std.arena { arena, release, alloc_array }
+import std.bytes { length }
+import "../lib/std/script/signatures.jhp" as bi
+import "../lib/std/script/ops.jhp" { accepts, keyword_slots }
+
+fn main() -> i64 {
+    let a = arena()
+    var table = bi.registry(a)
+    if table.count == 0 || bi.lookup(&table, "") != -1 { return 1 }
+    var i = 0
+    while i < table.count {
+        let row = &table.entries[i]
+        if bi.lookup(&table, row.name) != i { return 2 }
+        let low = row.arity & 65535
+        let high = row.arity >> 16
+        if !accepts(row.arity, low) || !accepts(row.arity, high) { return 3 }
+        if accepts(row.arity, low - 1) || accepts(row.arity, high + 1) { return 4 }
+        if high == 65535 {
+            if row.params != null { return 5 }
+        } else {
+            var n = low
+            while n <= high {
+                let names = bi.parameters(row, n)
+                if names == null { return 6 }
+                let slots = alloc_array(i64, a, n)
+                if keyword_slots(a, names, n | (n << 16), names, n, n, slots) != null { return 7 }
+                var name = names
+                var j = 0
+                while j < n {
+                    if name[0] == 0 || slots[j] != j { return 8 }
+                    name += length(name) + 1
+                    j += 1
+                }
+                n += 1
+            }
+        }
+        i += 1
+    }
+    release(a)
+    return 0
+}

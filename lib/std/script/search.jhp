@@ -45,7 +45,7 @@ fn prepare_search(m: *Machine, s: *Object, p: *Object) -> Needle {
     var needle = zeroed(Needle)
     needle.pattern = p
     if p.len < 8 || s.len < 256 || p.len > s.len { return needle }
-    needle.last = alloc(m.heap, 256 * 8) as *i64
+    needle.last = alloc_array(i64, m.heap, 256)
     var i = 0
     while i < p.len {
         needle.last[p.data[i] as i64] = i + 1
@@ -55,7 +55,7 @@ fn prepare_search(m: *Machine, s: *Object, p: *Object) -> Needle {
     maximal_suffix(&needle, false)
     maximal_suffix(&needle, true)
     let cut = needle.cut
-    if cut + needle.period <= p.len && bytes_match(p.data, p.data + needle.period, cut) {
+    if cut + needle.period <= p.len && equal_bytes(p.data, p.data + needle.period, cut) {
         needle.overlap = p.len - needle.period
     } else {
         // The suffix period does not extend to the left of the cut.
@@ -71,7 +71,7 @@ fn find_text(s: *Object, needle: *Needle, start: i64) -> i64 {
     var pos = start
     if needle.last == null {
         while pos <= limit {
-            if bytes_match(s.data + pos, p.data, p.len) { return pos }
+            if equal_bytes(s.data + pos, p.data, p.len) { return pos }
             pos += 1
         }
         return -1

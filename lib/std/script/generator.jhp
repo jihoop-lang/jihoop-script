@@ -77,7 +77,7 @@ fn resume_generator(m: *Machine, state: *Object, done: i64) {
     m.depth += 1
     m.pc = state.base
     m.scope = state.parent
-    copy_bytes((m.stack + base) as *u8, state.items as *u8, state.step * size_of(Value))
+    copy_array(m.stack + base, state.items, state.step)
     m.top += state.step
     var i = state.step
     while i < state.len {
@@ -111,7 +111,7 @@ fn suspend_generator(m: *Machine) {
     state.parent = m.scope
     state.step = m.top - 1 - base
     grow(m, state, state.step)
-    copy_bytes(state.items as *u8, (m.stack + base) as *u8, state.step * size_of(Value))
+    copy_array(state.items, m.stack + base, state.step)
     state.len = state.step
     var first = m.active
     while first > 0 && m.handlers[first - 1].depth == m.depth { first -= 1 }

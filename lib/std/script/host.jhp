@@ -1,5 +1,7 @@
+import std.terminal { wait_input }
+import std.directory { open_dir, next_file, close_dir }
 import "@libjihoop/numbers.jhp" {
-    LINUX_NR_EXECVE, LINUX_NR_LSEEK, LINUX_NR_CHDIR, LINUX_NR_GETCWD, LINUX_NR_GETDENTS64,
+    LINUX_NR_EXECVE, LINUX_NR_LSEEK, LINUX_NR_CHDIR, LINUX_NR_GETCWD,
     LINUX_NR_UNLINKAT, LINUX_NR_CLOCK_GETTIME, LINUX_NR_WAIT4, LINUX_NR_PIDFD_OPEN, LINUX_NR_KILL
 }
 
@@ -26,6 +28,23 @@ fn delay_ms(m: *Machine, ms: i64) -> Value {
     return none()
 }
 
+// A signal must not reset the caller's deadline.
+fn ready_to_read(m: *Machine, fd: i64, ms: i64) -> bool {
+    let start = os_millis()
+    var left = ms
+    while start >= 0 {
+        let ready = wait_input(fd, left)
+        if ready >= 0 { return ready != 0 }
+        if ready != -4 { break }
+        let now = os_millis()
+        if now < 0 { break }
+        left = ms - (now - start)
+        if left <= 0 { return false }
+    }
+    fail(m, "cannot wait for input");
+    return false
+}
+
 fn exec_path(path: *u8, argv: **u8, env: **u8) {
     syscall(LINUX_NR_EXECVE, path, argv, env);
 }
@@ -33,7 +52,6 @@ fn exec_path(path: *u8, argv: **u8, env: **u8) {
 fn rewind(fd: i64) -> bool { syscall(LINUX_NR_LSEEK, fd, 0, 0) == 0 }
 
 fn create_text(path: *u8) -> i64 { os_create_private(path) }
-fn stat_size(stat: *i64) -> i64 { stat[6] }
 
 fn working_directory(m: *Machine) -> Value {
     let data = alloc(m.heap, 4096)
@@ -52,19 +70,18 @@ fn create_directory(m: *Machine, path: *u8) -> Value {
 fn temporary_directory(m: *Machine, parent: *u8) -> Value {
     if parent[0] == 0 { return fail(m, "empty temporary directory parent") }
     let b = buffer(m.heap)
-    literal(b, parent)
-    if b.data[b.len - 1] != '/' { push(b, 47) }
-    literal(b, ".jhps-")
-    decimal(b, os_id())
-    push(b, 45)
+    append_string(b, parent)
+    if b.data[b.len - 1] != '/' { push(b, '/') }
+    append_string(b, ".jhps-")
+    append_int(b, os_id())
+    push(b, '-')
     let prefix = b.len
     var i = 0
     while i < 1024 {
         b.len = prefix
-        decimal(b, i)
-        push(b, 0)
-        let status = os_mkdir(b.data)
-        if status == 0 { return owned_text(m, b.data, b.len - 1) }
+        append_int(b, i)
+        let status = os_mkdir(as_c_string(b))
+        if status == 0 { return owned_text(m, b.data, b.len) }
         if status != -17 { break }
         i += 1
     }
@@ -79,36 +96,21 @@ fn remove_entry(m: *Machine, path: *u8, dir: bool) -> Value {
     return none()
 }
 
-// linux_dirent64 starts with two 64-bit fields, a 16-bit record
-// length and one byte of type, then a NUL-terminated filename.
 fn directory_entries(m: *Machine, path: *u8) -> Value {
-    let stat = alloc(m.heap, 144) as *i64
-    if os_stat(path, stat, 0) != 0 || (stat[3] & 0xf000) != 0x4000 {
+    let info = os_file_info(path, true)
+    if info.status != 0 || info.kind != OS_DIRECTORY {
         return fail(m, join(m.heap, "expected directory ", path))
     }
-    let fd = os_open(path)
-    if fd < 0 { return fail(m, join(m.heap, "cannot open directory ", path)) }
+    let dir = open_dir(m.heap, path)
+    if dir.error != 0 { return fail(m, join(m.heap, "cannot open directory ", path)) }
     let result = container(m, S_LIST)
-    let buf = alloc(m.heap, 8192)
     while !m.failed {
-        let n = syscall(LINUX_NR_GETDENTS64, fd, buf, 8192)
-        if n == -4 { continue }
-        if n < 0 { fail(m, "cannot read directory"); break }
-        if n == 0 { break }
-        var i = 0
-        while i < n {
-            let entry = buf + i
-            let len = (entry[16] as i64) | ((entry[17] as i64) << 8)
-            let name = entry + 19
-            if !equal(name, ".") && !equal(name, "..") {
-                let item = string(m, name)
-                if m.failed { break }
-                add_item(m, result.obj, item)
-            }
-            i += len
-        }
+        let name = next_file(dir)
+        if name == null { break }
+        let item = string(m, name)
+        if !m.failed { add_item(m, result.obj, item) }
     }
-    os_close(fd)
+    if close_dir(dir) != 0 && !m.failed { return fail(m, "cannot read directory") }
     return result
 }
 
@@ -190,7 +192,7 @@ fn process_options(m: *Machine, p: *Process, options: Value) -> bool {
         } else if equal(key.obj.data, "env") {
             if !expect(m, v, S_DICT) { return false }
             let d = v.obj
-            p.env = alloc(m.heap, (d.len / 2 + 1) * size_of(*u8)) as **u8
+            p.env = alloc_array(*u8, m.heap, d.len / 2 + 1)
             var j = 0
             while j < d.len {
                 let k = d.items[j]
@@ -279,8 +281,7 @@ fn timed_wait(m: *Machine, pid: i64, status: *i64, start: i64, ms: i64) -> i64 {
             break
         }
         if fd >= 0 {
-            var pollfd = fd | (1 << 32)
-            let ready = os_poll(&pollfd, 1, left)
+            let ready = wait_input(fd, left)
             if ready < 0 && ready != -4 { os_close(fd); fd = -1 }
         } else { os_poll(null, 0, if left > 5 { 5 } else { left }); }
     }
@@ -294,7 +295,7 @@ fn run_process(m: *Machine, cmd: Value, options: Value) -> Value {
     if !expect(m, cmd, S_LIST) { return none() }
     let list = cmd.obj
     if list.len == 0 { return fail(m, "run expects a nonempty argument list") }
-    let argv = alloc(m.heap, (list.len + 1) * size_of(*u8)) as **u8
+    let argv = alloc_array(*u8, m.heap, list.len + 1)
     var i = 0
     while i < list.len {
         let arg = list.items[i]

@@ -5,11 +5,9 @@ test "${#rev}" -eq 40
 core="$package/.jihoop/deps/$rev"
 if [ -n "${JIHOOP:-}" ]; then
     compiler=$(command -v "$JIHOOP") || { echo "Cannot find $JIHOOP" >&2; exit 1; }
-elif command -v jihoop >/dev/null; then
-    compiler=$(command -v jihoop)
 else
-    # No installed compiler yet. Fetch just its locked checkout, then let
-    # jihoop resolve the rest of the graph through the normal package cache.
+    # A compiler on PATH may predate language features used by these sources.
+    # Bootstrap from the same revision as the compiler libraries.
     if [ ! -d "$core" ]; then
         mkdir -p "$package/.jihoop/deps"
         seed=$(mktemp -d "$package/.jihoop/deps/build.XXXXXXXX")

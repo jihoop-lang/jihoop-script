@@ -1,4 +1,5 @@
 // Compare optimized ELF text segments and complete Wasm modules on identical input.
+import "@std/testing.jhps" { run_checked }
 import "@std/argparse.jhps" as cli
 import "../scripts/build_tools.jhps" { with_image }
 import "image.jhps" { code_bytes }
@@ -28,8 +29,7 @@ fn compare(dest) {
 }
 
 for name, exe in zip(["previous", "current"], compilers) {
-    let version = run([exe, "--version"])
-    assert(version.status == 0, version.stderr)
+    let version = run_checked([exe, "--version"])
     println(name, version.stdout.trim())
 }
 println("{'input':24} {'target':9} {'previous':>10} {'current':>10} {'change':>8}")
