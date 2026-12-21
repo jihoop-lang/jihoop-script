@@ -18,6 +18,11 @@ for part in ["🌱", chr(0x301), "a" + chr(0x200d), "가" + chr(0xfe0f), chr(0x3
 expect([compiler, "check", "-c", "let 숫자=3; let 숫자=4"], 1, "",
        ":1:19: error: duplicate binding 숫자")
 expect([compiler, "check", "-c", "let 합계 = 미등록"], 1, "", "unknown name 미등록")
+let rethrow = `fn f() { throw "origin" }
+fn g() { try { f() } catch e { throw e } }
+g()`
+let failure = expect([compiler, "-c", rethrow], 1, "", ":1:10: error: origin")
+assert("called from <command>:2:17" in failure.stderr && "called from <command>:3:2" in failure.stderr)
 for code, message in [
     [`fn f() {
     let a = 1

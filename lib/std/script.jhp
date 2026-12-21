@@ -13,6 +13,16 @@ pub struct Value {
     obj: *Object
 }
 
+// A caught dictionary keeps its immutable origin, independent of edits to
+// its public fields. Only the VM can create these instruction indexes.
+struct Failure {
+    reason: *u8
+    size: i64
+    pc: i64
+    frames: *i64
+    count: i64
+}
+
 // Strings own their bytes. Arrays, dictionary entries and lexical scopes
 // store values inline. A closure pairs a code index with its defining scope.
 struct Object {
@@ -24,6 +34,7 @@ struct Object {
     cap: i64
     base: i64
     step: i64
+    origin: *Failure
     forwarding: *Object
     pending: *Object
 }
@@ -63,9 +74,7 @@ pub struct Machine {
     depth: i64
     handlers: *Handler
     active: i64
-    reason: *u8
-    reason_len: i64
-    fault: i64
+    failure: Failure
     scope: *Object
     globals: *Object
     env: **u8
@@ -95,30 +104,49 @@ fn location(m: *Machine, pc: i64) {
     put_int(2, (site >> 8) & 0xffffff)
 }
 
-fn fail_text(m: *Machine, reason: *u8, n: i64) -> Value {
-    if !m.failed {
-        m.failed = true
-        if m.active > 0 {
-            // Finish the instruction before restoring the saved stack.
-            // The interpreter handles the failure before the next GC.
-            m.fault = m.pc - 1
-            m.reason = reason
-            m.reason_len = n
-            return zeroed(Value)
-        }
-        location(m, m.pc - 1)
-        put(2, ": error: ")
-        write_all(2, reason, n);
-        put(2, "\n")
+const TRACE_LIMIT = 8
+
+// Preserve the original site and extend the trace only by the call frames
+// being left now. Rethrowing a saved error never mutates that saved trace.
+fn propagate(m: *Machine, cause: Failure) -> Value {
+    if m.failed { return zeroed(Value) }
+    m.failed = true
+    m.failure = cause
+    let f = &m.failure
+    let depth = if m.active > 0 { m.handlers[m.active - 1].depth } else { 0 }
+    if m.depth > depth && f.count < TRACE_LIMIT {
+        f.frames = alloc_array(i64, m.heap, TRACE_LIMIT)
+        copy_array(f.frames, cause.frames, cause.count)
         var i = m.depth
-        while i > 0 && i > m.depth - 8 {
+        while i > depth && f.count < TRACE_LIMIT {
             i -= 1
-            put(2, "  called from ")
-            location(m, m.calls[i].pc - 1)
-            put(2, "\n")
+            f.frames[f.count] = m.calls[i].pc - 1
+            f.count += 1
         }
     }
+    // Finish the instruction before restoring the saved stack. Recovery
+    // runs before the next collection.
+    if m.active > 0 { return zeroed(Value) }
+    location(m, f.pc)
+    put(2, ": error: ")
+    write_all(2, f.reason, f.size);
+    put(2, "\n")
+    var i = 0
+    while i < f.count {
+        put(2, "  called from ")
+        location(m, f.frames[i])
+        put(2, "\n")
+        i += 1
+    }
     return zeroed(Value)
+}
+
+fn fail_text(m: *Machine, reason: *u8, n: i64) -> Value {
+    var cause = zeroed(Failure)
+    cause.pc = m.pc - 1
+    cause.reason = reason
+    cause.size = n
+    return propagate(m, cause)
 }
 
 fn fail(m: *Machine, reason: *u8) -> Value { fail_text(m, reason, length(reason)) }
@@ -195,6 +223,15 @@ fn collect(m: *Machine) {
         work = obj.pending
         obj.pending = null
         obj.parent = move_object(a, &work, obj.parent)
+        if obj.origin != null {
+            let old = obj.origin
+            let f = alloc_one(Failure, a)
+            *f = *old
+            f.reason = substring(a, old.reason, old.size)
+            f.frames = alloc_array(i64, a, old.count)
+            copy_array(f.frames, old.frames, old.count)
+            obj.origin = f
+        }
         if obj.data != null { obj.data = substring(a, obj.data, obj.len) }
         if obj.items != null {
             let items = alloc_array(Value, a, obj.cap)

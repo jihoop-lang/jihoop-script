@@ -12,6 +12,8 @@ for n in [-1, 256] {
     assert(try { byte_identity(n); false } catch e { "0 to 255" in e.message })
 }
 assert(try { byte_identity(true); false } catch e { "expected int" in e.message })
+let failure = try { byte_identity(256) } catch err { err }
+assert(try { throw failure } catch err { err == failure })
 assert("한::두::세".split_once("::") == ["한", "두::세"])
 assert(b"\xff\0".split_once(b"\0") == [b"\xff", b""])
 write_fd(1, b"bridge ok\n")

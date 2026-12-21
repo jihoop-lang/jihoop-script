@@ -297,18 +297,21 @@ fn error_site(m: *Machine, pc: i64) -> Value {
 fn recover(m: *Machine) {
     m.active -= 1
     let h = m.handlers + m.active
-    let reason = text(m, m.reason, m.reason_len)
-    let err = error_site(m, m.fault)
+    let origin = alloc_one(Failure, m.heap)
+    *origin = m.failure
+    origin.reason = substring(m.heap, origin.reason, origin.size)
+    let err = error_site(m, origin.pc)
+    err.obj.origin = origin
     let trace = container(m, S_LIST)
-    var i = m.depth
-    while i > h.depth && i > m.depth - 8 {
-        i -= 1
-        add_item(m, trace.obj, error_site(m, m.calls[i].pc - 1))
+    var i = 0
+    while i < origin.count {
+        add_item(m, trace.obj, error_site(m, origin.frames[i]))
+        i += 1
     }
-    set_key(m, err.obj, string(m, "message"), reason)
+    set_key(m, err.obj, string(m, "message"), owned_text(m, origin.reason, origin.size))
     set_key(m, err.obj, string(m, "trace"), trace)
     m.failed = false
-    m.reason = null
+    m.failure = zeroed(Failure)
     abandon_generators(m, h.depth)
     m.scope = h.scope
     m.depth = h.depth
@@ -386,7 +389,8 @@ fn interpret(m: *Machine, comptime native: fn(*Machine, i64, *Value) -> Value) -
         else if op == SC_END_TRY { m.active -= 1; m.pc = arg }
         else if op == SC_THROW {
             let v = stack[t - 1]
-            if expect(m, v, S_STR) { fail_text(m, v.obj.data, v.obj.len); }
+            if v.kind == S_DICT && v.obj.origin != null { propagate(m, *v.obj.origin); }
+            else if expect(m, v, S_STR) { fail_text(m, v.obj.data, v.obj.len); }
         } else if op == SC_BODY {
             if arg == 0 { continue }
             if arg == 2 {

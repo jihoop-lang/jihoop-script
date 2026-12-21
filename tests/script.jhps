@@ -696,6 +696,27 @@ assert(try { if 42 { false } } catch err { "expected bool" in err.message })
 assert(try { json_parse("[") } catch err { 7 } == 7)
 assert(try { try { throw "inner" } catch err { throw err.message + "!" } }
        catch err { err.message } == "inner!")
+// Rethrows retain the original diagnostic across mutation and heap moves.
+let saved_error = try { failure("원인\0message") } catch err { err }
+let saved_site = [saved_error.file, saved_error.line, saved_error.column, saved_error.trace[0].line]
+saved_error.line = -1
+saved_error.message = "changed"
+saved_error.trace.clear()
+churn(table)
+fn relay(err) { throw err }
+for _ in range(2) {
+    let again = try { relay(saved_error) } catch err { err }
+    assert(again.message == "원인\0message" && len(again.trace) == 2)
+    assert([again.file, again.line, again.column, again.trace[0].line] == saved_site)
+}
+fn delayed() {
+    try { failure("delayed") } catch err { yield 1; throw err }
+}
+let failed_generator = delayed()
+assert(next(failed_generator) == 1)
+assert(try { next(failed_generator); false } catch e { e.message == "delayed" })
+assert(try { throw {"message":"invented"} } catch err { "expected str, got dict" in err.message })
+assert(try { throw saved_error | {} } catch err { "expected str, got dict" in err.message })
 fn early() { try { return 42 } catch e { return 0 } }
 let recovered = try {
     for i in range(5000) {
@@ -712,5 +733,6 @@ let recovered = try {
 assert(recovered == "done")
 fn recursive() { recursive() }
 assert(try { recursive() } catch err { len(err.trace) } == 8)
+assert(try { try { recursive() } catch err { relay(err) } } catch err { len(err.trace) } == 8)
 assert(early() == 42)
 println("Script checks passed for {args[0]}")
