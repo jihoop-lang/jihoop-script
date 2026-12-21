@@ -460,6 +460,11 @@ Use `throw "missing field"` to signal your own error. The dictionary
 `err` gives the `message`, `file`, `line` and byte `column`. Its `trace`
 lists up to eight call sites, most recent first.
 
+Use `throw err` after cleanup to preserve the original message, location
+and trace. Outer calls extend the trace up to the same limit. Only a
+dictionary returned by `catch` carries that origin, even if you edit its
+fields. Use `throw err.message` to start a new error at the current line.
+
 Changes made before the error remain visible. A syntax error stops
 compilation, and `exit` ends the program even inside `try`. The
 [JSON Lines example](../examples/script/jsonl.jhps) reads one record at a time
@@ -561,7 +566,18 @@ Set `status=3` to expect a particular exit status or `status=null` to require
 any nonzero exit. By default both output streams are unchecked. A nonempty
 `diagnostic` must occur in stderr. With `{"binary": true}`, expectations can
 be bytes or UTF-8 text. A mismatch raises an error with the command, exit
-status and a preview of each stream.
+status and a preview of the beginning and end of each stream.
+
+`with_cleanup(body)` calls `body(defer)`. Register each resource as soon as
+you acquire it, for example with `let close = defer(close_fd, fd)`. Call
+`close()` to release it early. Each action runs at most once. On return or
+error, remaining actions run in reverse order. The first error is rethrown
+after all actions finish. As with `try`, `exit` ends the process immediately.
+
+Use `with_tempdir(fn(dir) { ... })` for a temporary directory containing
+files and links. Pass a parent directory as the optional second argument.
+It defaults to `"."`. Remove any subdirectories yourself before returning.
+Both helpers return the callback's result on success.
 
 Run `./dev test` in this repository to see [the CLI tests](../tests/script_cli.jhps)
 launch the compiler and check its output and diagnostics. The

@@ -11,7 +11,7 @@ fn expected(value, binary) {
 
 fn preview(data) {
     if len(data) <= 1024 { return str([data]) }
-    "{[data[:1024]]}… ({len(data)} total)"
+    "{[data[:512]]}…{[data[-512:]]} ({len(data)} total)"
 }
 
 // null status means any nonzero exit. stdout is exact, diagnostic is
@@ -37,4 +37,48 @@ pub fn run_checked(argv: list, options = null, status = 0, stdout = null, diagno
         throw "{argv} exited with {result.status}, {problem}\nstdout {preview(result.stdout)}\nstderr {preview(result.stderr)}"
     }
     result
+}
+
+// Acquire resources in the callback and immediately register how to release
+// each one. The returned function also allows early release without a second
+// close if the operating system reuses a descriptor number.
+pub fn with_cleanup(body: fn) {
+    let actions = []
+    var accepting = true
+    fn defer(action: fn, ...params) {
+        if !accepting { throw "cleanup scope has ended" }
+        var done = false
+        fn once() {
+            if done { return }
+            done = true
+            action(...params)
+        }
+        actions.push(once)
+        once
+    }
+    var failure = null
+    let value = try { body(defer) } catch err { failure = err; null }
+    accepting = false
+    while len(actions) > 0 {
+        let release = actions.pop()
+        try { release() } catch err {
+            if failure == null { failure = err }
+        }
+    }
+    if failure != null { throw failure }
+    value
+}
+
+// Benchmarks create flat scratch directories. Only remove entries in the
+// directory we created. unlink never descends into a directory or link.
+pub fn with_tempdir(body: fn, parent: str = ".") {
+    with_cleanup(fn(defer) {
+        let dir = tempdir(parent)
+        defer(rmdir, dir)
+        defer(fn() {
+            if is_link(dir) { throw "temporary directory replaced by a link" }
+            for entry in listdir(dir) { unlink(dir + "/" + entry) }
+        })
+        body(dir)
+    })
 }

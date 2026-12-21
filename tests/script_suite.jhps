@@ -1,6 +1,42 @@
 // Run from the checkout root with a private working directory.
 import "support.jhps" { compiler, work, expect }
-import "@std/testing.jhps" { run_checked }
+import "@std/testing.jhps" { run_checked, with_cleanup, with_tempdir }
+
+let events = []
+var escaped = null
+let value = with_cleanup(fn(defer) {
+    escaped = defer
+    defer(push, events, "first")
+    let early = defer(push, events, "early")
+    defer(push, events, "last")
+    early()
+    early()
+    42
+})
+assert(value == 42 && events == ["early", "last", "first"])
+assert(try { escaped(println); false } catch e { "scope has ended" in e.message })
+fn failed_release() { throw "release failed" }
+for body_error in [false, true] {
+    let caught = try {
+        with_cleanup(fn(defer) {
+            defer(push, events, "still released")
+            defer(failed_release)
+            if body_error { throw "body failed" }
+        })
+    } catch e { e }
+    assert(caught.message == if body_error { "body failed" } else { "release failed" })
+    assert(events.pop() == "still released")
+}
+var scratch = ""
+fn use_dir(dir) {
+    scratch = dir
+    write_text(dir + "/file", "ok")
+    write_bytes(dir + "/.hidden", b"")
+    read_text(dir + "/file")
+}
+assert(with_tempdir(use_dir, work) == "ok" && !exists(scratch))
+assert(try { with_tempdir(fn(d) { use_dir(d); throw "fail" }, work); false }
+       catch err { err.message == "fail" && !exists(scratch) })
 
 expect([compiler, "run", "tests/bridge.jhps"], stdout="bridge ok\n")
 let roundtrip = `let first = read_fd(timeout_ms=1000, count=2, fd=0)
@@ -28,8 +64,8 @@ for status, output, error, message in [[0, null, null, "expected status 0"],
 assert(try { run_checked([compiler, "--version"], status=null); false } catch e {
     "nonzero" in e.message
 })
-assert(try { run_checked([compiler, "-c", 'print("x" * 5000)'], stdout=""); false } catch e {
-    "5000 total" in e.message && len(e.message) < 1500
+assert(try { run_checked([compiler, "-c", 'print("x" * 5000 + str(20+22))'], stdout=""); false } catch e {
+    "5002 total" in e.message && "42" in e.message && len(e.message) < 1500
 })
 expect([compiler, "run", "tests/script.jhps", "--", "지후", "--test", "a b"],
        0, "Script checks passed for 지후\n")
