@@ -6,6 +6,13 @@ expect([compiler, "run", "tests/script.jhps", "--", "지후", "--test", "a b"],
 expect([compiler, "run", "tests/script_cli.jhps", "--", compiler, work],
        0, "Script CLI checks passed\n")
 
+expect([compiler, "-c", `import "@std/jsh.jhps" as jsh
+jsh.bind_alt("g", "git status")
+jsh.command("jp", "/tmp/jp.jhps")
+jsh.pipefail(true)`], 0, "bind\tg\tgit status\ncommand\tjp\t/tmp/jp.jhps\noption\tpipefail\ton\n")
+expect([compiler, "-c", `import "@std/jsh.jhps" as jsh
+jsh.export_var("X", "a\nb")`], 1, "", "invalid jsh field")
+
 // A syntax error and a runtime error must not replay earlier effects.
 let session = `var x = 20
 fn add(n) {

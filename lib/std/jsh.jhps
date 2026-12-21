@@ -1,0 +1,16 @@
+// jsh reads these records only for startup and source. stdout is reserved
+// for settings. The shell validates the batch after successful exit.
+fn emit(kind: str, name: str, value: str) {
+    for part in [name, value] {
+        assert(!("\n" in part || "\r" in part || "\t" in part || "\x00" in part), "invalid jsh field")
+    }
+    println("{kind}\t{name}\t{value}")
+}
+
+pub fn alias(name: str, command: str) { emit("alias", name, command) }
+pub fn export_var(name: str, value: str) { emit("export", name, value) }
+pub fn complete(command: str, choices) { emit("complete", command, join(choices, " ")) }
+pub fn bind_alt(key: str, text: str) { emit("bind", key, text) }
+pub fn pipefail(enabled: bool) { emit("option", "pipefail", if enabled { "on" } else { "off" }) }
+pub fn chdir(path: str) { emit("cd", "cwd", path) }
+pub fn command(name: str, path: str) { emit("command", name, path) }
