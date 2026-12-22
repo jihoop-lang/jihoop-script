@@ -595,8 +595,9 @@ println(json_stringify({"total": total}))  // {"total":42}
 콜백의 결과를 반환합니다.
 
 `check_linux_image(data, target)`은 Jihoop Linux 실행 파일의 대상 아키텍처와
-정적 세그먼트, 진입점, 파일 범위, 정렬을 검사합니다. 컴파일 결과를 비교할 수
-있도록 원본 바이트열을 그대로 반환합니다.
+정적 세그먼트, 진입점, 파일 범위, 정렬을 검사합니다. 헤더 세 개를 쓰는 기본 배치와
+쓰기 가능한 정적 객체를 읽기 전용 리터럴과 분리하는 헤더 다섯 개짜리 배치를
+모두 검사합니다. 컴파일 결과를 비교할 수 있도록 원본 바이트열을 그대로 반환합니다.
 
 이 저장소에서 `jbuild test --list`로 전체 목록을 보거나 `jbuild test --show cli/trace`로
 한 사례를 읽을 수 있습니다. `jbuild test cli`를 실행하면 [명령줄 테스트](../../tests/cli.jtest)가

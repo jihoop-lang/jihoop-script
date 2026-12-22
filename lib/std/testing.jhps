@@ -57,12 +57,15 @@ fn linux_headers(data, target) {
 // Return the original bytes so callers can compare two compiler stages.
 pub fn check_linux_image(data: bytes, target: str) -> bytes {
     let field, offset, step, count = linux_headers(data, target)
-    assert(field(16, 2) == 2 && count == 3, "expected a static executable with three headers")
-    for i, expected in enumerate([[1, 4], [1, 5], [0x6474e551, 6]]) {
+    assert(field(16, 2) == 2 && count in [3, 5], "expected a static Jihoop executable")
+    // Static objects add writable data and a separate read-only literal
+    // segment. Require exact permissions on both sides of the code.
+    let layout = if count == 5 { [[1, 4], [1, 6], [1, 4]] } else { [[1, 4]] }
+    for i, expected in enumerate(layout + [[1, 5], [0x6474e551, 6]]) {
         let base = offset + i * step
         assert([field(base, 4), field(base + 4, 4)] == expected, "unexpected segment {i}")
         let pos, addr, _, size, mem, align = [field(base+j, 8) for j in range(8,56,8)]
-        if i == 1 { assert(field(24, 8) == addr, "entry point outside start of code") }
+        if i == count - 2 { assert(field(24, 8) == addr, "entry point outside start of code") }
         assert(pos >= 0 && size >= 0 && size == mem && pos <= len(data) - size,
                "invalid file extent for segment {i}")
         assert(align > 0 && pos % align == addr % align, "invalid alignment for segment {i}")

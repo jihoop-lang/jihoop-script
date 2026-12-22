@@ -97,6 +97,26 @@ group support "Cleanup, subprocess assertions and binary image checks" {
             expect([...report, "--other"], 2, "", "unknown option")
         `
     }
+    test static-data "Check separate writable objects, read-only literals and executable code" {
+        script `
+            import "@std/testing.jhps" { check_linux_image }
+            fn word(n) { to_bytes(n, 8, "little") }
+            fn load(flags, offset) {
+                let addr = word(0x400000 + offset)
+                word(1 + (flags << 32)) + word(offset) + addr + addr + word(4096) * 3
+            }
+            let header = b"\x7fELF\x02\x01\x01" + bytes(9) + b"\x02\x00\x3e\x00\x01\x00\x00\x00" +
+                word(0x403000) + word(64) + bytes(12) + b"\x40\x00\x38\x00\x05\x00" + bytes(6)
+            let stack = word(0x6474e551 + (6 << 32)) + bytes(40) + word(16)
+            let image = header + load(4, 0) + load(6, 4096) + load(4, 8192) + load(5, 12288) +
+                stack + bytes(16384 - 64 - 5 * 56)
+            assert(check_linux_image(image, "x86_64") == image)
+            let wx = image[:124] + b"\x07" + image[125:]
+            assert(try { check_linux_image(wx, "x86_64"); false } catch e { "segment 1" in e.message })
+            let bad = image[:24] + word(0x401000) + image[32:]
+            assert(try { check_linux_image(bad, "x86_64"); false } catch e { "entry" in e.message })
+        `
+    }
     test images "Measure three targets and reject incorrect machines, headers and truncated segments" {
         script `
             import "bench/image.jhps" { code_bytes }

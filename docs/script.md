@@ -594,7 +594,9 @@ the version 1 header and counts the entire module.
 
 `check_linux_image(data, target)` verifies the machine, static segments,
 entry point, file bounds and alignment of a Jihoop Linux executable. It
-returns the original bytes so callers can compare compiler outputs.
+checks the three-header layout and the five-header layout with writable
+static objects and separate read-only literals. It returns the original
+bytes so callers can compare compiler outputs.
 
 Use `jbuild test --list` to browse the catalog and `jbuild test --show cli/trace`
 to read a case. Run `jbuild test cli` to launch the compiler and check its
