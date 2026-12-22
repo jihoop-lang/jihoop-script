@@ -182,6 +182,34 @@ group bridge "Native imports, public exports and standalone executables" {
         run "-c" `import "examples/script/math.jhp" { square as 제곱 }; println(제곱(6))` stdout "36\n" stderr ""
         run "-c" `import "examples/script/math.jhp" { square }; println(square(6))` stdout "36\n" stderr ""
     }
+    test verified "Call a native function whose signed contract is reused in a theorem" {
+        write "${tmp}/math.jhp" `pub verified fn larger(x: i64, y: i64) -> i64
+    ensures result >= x && result >= y
+{
+    if x < y { y } else { x }
+}
+theorem dominates(x: Int64, y: Int64)
+    -> Path(Bool, int_model(larger)(x, y) >= x && int_model(larger)(x, y) >= y, true) by {
+    exact?
+}`
+        write "${tmp}/client.jhps" `import "math.jhp" { larger }
+let pair = (head, ...tail) => [head, ...tail]
+println(larger(...pair(-2, 42)))`
+        run "check" "--offline" "${tmp}/client.jhps" stdout "" stderr ""
+        run "run" "--offline" "${tmp}/client.jhps" stdout "42\n" stderr ""
+        run "build" "--offline" "-O3" "${tmp}/client.jhps" "-o" "${tmp}/client"
+        exec "${tmp}/client" stdout "42\n" stderr ""
+    }
+    test invalid-contract "Reject an unproved native postcondition before running Script" {
+        write "${tmp}/math.jhp" `pub verified fn larger(x: i64, y: i64) -> i64
+    ensures result >= x && result >= y
+{
+    if x > y { y } else { x }
+}`
+        write "${tmp}/client.jhps" `import "math.jhp" { larger }
+println(larger(0, 1))`
+        run "run" "--offline" "${tmp}/client.jhps" status 1 stdout "" diagnostic "could not prove integer postcondition"
+    }
     test standalone "Initialize shared modules once, protect inputs and run after sources change" {
         script """
             let helper = "{root}/helper.jhps"

@@ -4,8 +4,9 @@ Jihoop Script는 자동화와 데이터 처리를 위한 동적 타입 언어입
 첫 줄부터 실행하며 `.jhp` 파일의 공개 함수를 호출할 수 있습니다. 컴파일러와
 런타임 모두 Jihoop으로 작성했습니다. [설치 안내](https://jihoop-lang.github.io/jihoop-script/#install)를 따라
 `jihoop-script`를 설치하세요. 소스에서 시작한다면 저장소 최상위에서 `jbuild build`를 실행하고
-`export PATH="$PWD/out:$PATH"`로 명령을 등록하세요. `examples/` 아래의 파일은
-이 저장소에서 찾을 수 있습니다.
+`export PATH="$PWD/out:$PATH"`로 명령을 등록하세요. 기본 빌드는 Jihoop 0.13.0과
+해당 버전의 표준 라이브러리를 사용합니다. `examples/` 아래의 파일은 이 저장소에서
+찾을 수 있습니다.
 
 [테스트 계획](../../build.jbuild)에 등록된 검사와 파일 위치는 `jbuild test --list`로 확인합니다.
 `jbuild test --show language/argv`로 준비 과정과 기대 결과를 읽은 뒤
@@ -199,6 +200,9 @@ println(next(2), next(3))  // 12 15
 시점에 값을 검사합니다. `any`, `null`, `bool`, `int`(`i64`), `float`, `str`(`string`),
 `bytes`, `list`, `dict`, `set`, `range`, `lines`, `generator`, `fn`을 지원합니다. `type(value)`로 값의 타입 이름을
 확인할 수 있습니다.
+
+숫자 리터럴은 Jihoop의 타입 접미사 없이 씁니다. 예를 들어 정수는 `42`로,
+실수는 `42.0`으로 적습니다. Script는 `42u8`과 `42f32`를 거부합니다.
 
 정수는 부호 있는 64비트 값입니다. 덧셈·뺄셈·곱셈에서 범위를 넘으면 하위
 64비트를 취합니다. 나눗셈은 0을 향해 버립니다. 0으로 나누거나 최솟값을
@@ -836,6 +840,11 @@ println(adjust(40))
 인자로 받거나 반환할 수 있습니다. Script에서는 바이트를 정수로 다룹니다.
 바이트 인자가 0에서 255 사이를 벗어나면 함수를 호출하기 전에 오류가 납니다.
 반환값이 없는 함수의 결과는 Script에서 `null`입니다.
+
+지원하는 타입으로 선언한 `pub verified fn`도 가져올 수 있습니다. 컴파일러는
+스크립트를 실행하기 전에 네이티브 구현과 해당 모듈의 정리를 검사합니다.
+호출자는 함수의 사전조건을 지켜야 합니다. `jbuild test --show bridge/verified`로
+부호 있는 정수 계약을 정리에서 사용하고 Script에서 함수를 호출하는 예제를 보세요.
 
 문자열을 받을 때는 네이티브 파일에서 [@std/script/ffi.jhp](../../lib/std/script/ffi.jhp)의
 `CString`과 `Argv`를 가져오세요. `CString`은 Script 문자열을 받아 `data`에

@@ -5,7 +5,8 @@ processing. A `.jhps` file runs from the first line. It can call public
 functions from `.jhp` files. The compiler and runtime are written in
 Jihoop. [Install jihoop-script](https://jihoop-lang.github.io/jihoop-script/#install).
 If building from source, run `jbuild build` and `export PATH="$PWD/out:$PATH"`
-from this repository. Paths under `examples/` refer to the checkout.
+from this repository. The default build uses Jihoop 0.13.0 and its
+standard library. Paths under `examples/` refer to the checkout.
 
 Use `jbuild test --list` to see every case and its location in the [test plan](../build.jbuild).
 Read the setup and expectations with `jbuild test --show language/argv`.
@@ -195,6 +196,9 @@ Optional annotations check values at runtime on initialization,
 reassignment, function entry and return. Types are `any`, `null`,
 `bool`, `int` (also `i64`), `float`, `str` (also `string`), `bytes`, `list`, `dict`, `set`,
 `range`, `lines`, `generator` and `fn`. Use `type(value)` for a value's type name.
+
+Write numeric literals without Jihoop type suffixes. For example, use
+`42` for an integer and `42.0` for a float. Script rejects `42u8` and `42f32`.
 
 Integers are signed 64-bit values. Addition, subtraction and multiplication
 wrap. Division truncates toward zero. Division by zero and the smallest
@@ -833,6 +837,12 @@ The [native example](../examples/script/native.jhps) uses functions from
 functions can take and return `i64`, `u8` and `bool`. A byte is an integer in
 Script. A value outside 0 to 255 raises an error before the native call.
 A function without a result returns `null` to Script.
+
+You can also import a `pub verified fn` with a supported signature.
+The compiler checks the native implementation and any theorems in its
+module before running the script. The caller must still satisfy the
+function's preconditions. Try `jbuild test --show bridge/verified` to see
+a signed contract used in a theorem and a call from Script.
 
 For string inputs, import `CString` and `Argv` from
 [@std/script/ffi.jhp](../lib/std/script/ffi.jhp) in the native file.

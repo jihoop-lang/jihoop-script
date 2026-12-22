@@ -3,11 +3,13 @@ toolchain "compiler"
 program "out/jihoop-script"
 
 build {
+    // The driver and its proof checker must resolve Arena to the same file.
+    // The merged library tree is for the resulting Script executable.
+    env "JIHOOP_LIB" "${core}/lib"
+    exec "${jihoop}" "build" "--offline" "-O3" "compiler/main.jhp" "-o" "${work}/jihoop-script"
     exec "mkdir" "-p" "out/bin" "${work}/lib"
     exec "cp" "-R" "${core}/lib/std" "${core}/lib/libjihoop" "${work}/lib/"
     exec "cp" "-R" "lib/std" "${work}/lib/"
-    env "JIHOOP_LIB" "${work}/lib"
-    exec "${jihoop}" "build" "--offline" "-O3" "compiler/main.jhp" "-o" "${work}/jihoop-script"
     exec "mkdir" "-p" "out/lib"
     exec "mv" "out/lib" "${work}/previous"
     exec "mv" "${work}/lib" "out/lib"
@@ -18,13 +20,13 @@ build {
 
 target wasm "Compile Script for WASI" {
     needs build
-    env "JIHOOP_LIB" "${root}/out/lib"
+    env "JIHOOP_LIB" "${core}/lib"
     exec "${jihoop}" "build" "--offline" "-O3" "--target" "wasm32" "compiler/main.jhp" "-o" "out/jihoop-script.wasm"
 }
 
 target dist "Build both Linux compilers and the WASI module" {
     needs wasm
-    env "JIHOOP_LIB" "${root}/out/lib"
+    env "JIHOOP_LIB" "${core}/lib"
     exec "${jihoop}" "build" "--offline" "-O3" "--target" "x86_64" "compiler/main.jhp" "-o" "out/bin/jihoop-script-x86_64"
     exec "${jihoop}" "build" "--offline" "-O3" "--target" "aarch64" "compiler/main.jhp" "-o" "out/bin/jihoop-script-aarch64"
 }

@@ -4,8 +4,19 @@ import "@std/arena.jhp" *
 import "@std/bytes.jhp" *
 import "@std/io.jhp" *
 import "../lib/std/script.jhp" as script_vm
-import "../lib/std/script/ops.jhp" *
+import "../lib/std/script/ops.jhp" {
+    SC_END, SC_INT, SC_BOOL, SC_TEXT, SC_NULL, SC_LIST, SC_DICT, SC_BUILTIN,
+    SC_NATIVE, SC_FUNCTION, SC_FRAME, SC_CALL, SC_RETURN, SC_ENTER, SC_LEAVE,
+    SC_LOAD, SC_STORE, SC_INDEX, SC_KEEP_INDEX, SC_SET_INDEX, SC_DROP, SC_SWAP,
+    SC_ECHO, SC_JUMP, SC_FALSE, SC_AND, SC_OR, SC_CHECK, SC_UNARY, SC_BINARY,
+    SC_NEXT, SC_UNWIND, SC_FORMAT, SC_SOURCE, SC_SLICE, SC_IN, SC_UNPACK,
+    SC_DEFAULT, SC_TRY, SC_END_TRY, SC_THROW, SC_FLOAT, SC_GATHER, SC_BYTES,
+    SC_SPEC, SC_SET, SC_REST_FRAME, SC_EXPAND, SC_APPLY, SC_BODY, SC_YIELD, SC_APPEND,
+    S_ANY, S_BOOL, S_INT, S_STR, S_LIST, S_GENERATOR, S_FN,
+    REST_PARAM, FP_INVALID, type_name, accepts, keyword_slots
+}
 import "../lib/std/script/signatures.jhp" as bi
+import "@jihoop/proof/vc.jhp" as vc
 
 include "@jihoop/compiler/driver.jhp"
 include "script/compiler.jhp"

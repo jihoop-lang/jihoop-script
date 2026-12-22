@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: jihoop-lang/jbuild@3feaf11598292cc42145a9fca69797452fa9f566 # 0.1.0
+      - uses: jihoop-lang/jbuild@478181d503112d52f253dd251221edd4ea0211b6 # Jihoop 0.13.0
         with:
           script: 'false'
       - name: Check CLI, REPL, standalone builds and Git packages

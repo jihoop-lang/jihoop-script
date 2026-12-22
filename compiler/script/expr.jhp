@@ -208,9 +208,7 @@ fn sc_lambda_ahead(p: *Script) -> bool {
     var s = *p.source
     var t = p.tok
     while !spelled(t, ")") {
-        // The first token is from sc_next. Later lookahead tokens come
-        // from the ordinary lexer, which sees three separate dots.
-        if spelled(t, "...") || (spelled(t, ".") && at(&s) == 46 && s.data[s.pos + 1] == '.') { return true }
+        if spelled(t, "...") { return true }
         if t.kind != TK_NAME { return false }
         skip_space(p.mem, &s)
         if at(&s) == 34 || at(&s) == 39 { return false }

@@ -91,9 +91,9 @@ fn script_path(path: *u8) -> bool {
     return n >= 5 && equal(path + (n - 5), ".jhps")
 }
 
-const TK_FLOAT = 6
-const TK_BYTES = 7
-const TK_AUGMENT = 8
+// Native token kinds are nonnegative. Keep Script extensions separate.
+const TK_BYTES = -1
+const TK_AUGMENT = -2
 
 fn sc_digits(s: *Source, start: i64) -> i64 {
     var i = start
@@ -135,6 +135,17 @@ fn sc_lex(a: *Arena, s: *Source) -> *Token {
     var t: *Token = null
     if at(s) < 128 {
         t = lex(a, s)
+        if t.kind == TK_WIDE { error(t, "integer does not fit i64") }
+        if t.kind == TK_SIZED || (t.kind == TK_FLOAT && t.number != 0) {
+            error(t, "numeric suffixes are not supported in Script")
+        }
+        // Treat the native range token and a third dot as one spread
+        // operator, including during lambda lookahead.
+        if spelled(t, "..") && at(s) == 46 {
+            t.text = "..."
+            t.size = 3
+            advance(s)
+        }
         if t.kind != TK_NAME || at(s) < 128 { return t }
     } else {
         t = mark(a, s)
@@ -181,11 +192,6 @@ fn sc_next(p: *Script) {
             // In ordinary Jihoop the same bytes can start a pointer type.
             p.tok.text = "**"
             p.tok.size = 2
-            advance(s)
-        } else if spelled(p.tok, ".") && at(s) == 46 && s.data[s.pos + 1] == '.' {
-            p.tok.text = "..."
-            p.tok.size = 3
-            advance(s)
             advance(s)
         }
         // Keep Script-only assignments out of the native lexer. In
