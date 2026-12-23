@@ -57,6 +57,7 @@ struct Handler {
 
 pub struct Machine {
     store: *Arena
+    host: *HostState
     builtins: bi.Registry
     readers: *LineReader
     spare: *LineReader
@@ -336,6 +337,7 @@ pub fn evaluate(m: *Machine, code: *i64, pool: *u8, start: i64, slots: i64,
     let status = interpret(m, native)
     abandon_generators(m, 0)
     close_readers(m, 0)
+    if !finish_host(m) && status == 0 { return 1 }
     return status
 }
 

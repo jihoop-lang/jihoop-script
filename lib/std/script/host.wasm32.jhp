@@ -19,3 +19,14 @@ fn environment_copy(m: *Machine) -> Value { container(m, S_DICT) }
 fn run_process(m: *Machine, cmd: Value, options: Value) -> Value {
     fail(m, "run requires Linux")
 }
+
+struct HostState { unused: bool }
+fn finish_host(m: *Machine) -> bool { true }
+fn terminal_mode(m: *Machine, fd: i64) -> Value { fail(m, "terminal modes require Linux") }
+fn local_pair(m: *Machine) -> Value { fail(m, "Unix sockets require Linux") }
+fn connect_unix(m: *Machine, path: *Object) -> Value { fail(m, "Unix sockets require Linux") }
+fn send_socket(m: *Machine, fd: i64, data: *Object, passed: i64) -> Value { fail(m, "Unix sockets require Linux") }
+fn receive_socket(m: *Machine, fd: i64, data: *u8, size: i64) -> Value { fail(m, "Unix sockets require Linux") }
+fn release_fd(m: *Machine, fd: i64) -> Value { fail(m, "fd_close requires Linux") }
+fn spawn_process(m: *Machine, cmd: Value, options: Value) -> Value { fail(m, "spawn_process requires Linux") }
+fn reap_process(m: *Machine, pid: i64, ms: i64, stop: bool) -> Value { fail(m, "waiting for children requires Linux") }

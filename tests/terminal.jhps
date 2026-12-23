@@ -1,0 +1,22 @@
+import "termios.jhp" { open_terminal, local_flags }
+let compiler = env("JIHOOP_SCRIPT")
+let fd = open_terminal()
+assert(fd >= 0)
+let before = local_flags(fd)
+assert(before & 10 == 10)
+terminal_raw(fd)
+assert(local_flags(fd) & 10 == 0)
+assert(try { terminal_raw(fd); false } catch e { "raw" in e.message })
+terminal_restore()
+assert(local_flags(fd) == before)
+terminal_restore()
+for code, status in [["", 0], ["exit(7)", 7], ["throw 'failed'", 1]] {
+    let a, b = socket_pair()
+    let pid = spawn_process([compiler, "-c", "terminal_raw(0)\n" + code], {"stdin_fd": fd, "stderr_fd": b})
+    fd_close(b)
+    assert(wait_process(pid, 3000) == status && local_flags(fd) == before)
+    fd_close(a)
+}
+let channel = socket_pair()
+assert(try { terminal_raw(channel[0]); false } catch e { "raw" in e.message })
+for end in channel { fd_close(end) }

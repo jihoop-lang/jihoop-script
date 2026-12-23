@@ -548,6 +548,29 @@ println(json_stringify({"total": total}))  // {"total":42}
   applies to the direct child. When it expires, `run` terminates that
   child, waits for it to exit and raises an error that `catch` can handle.
   Processes started by the child can continue to run.
+- For interactive Linux programs, `spawn_process(argv, options)` returns the
+  child PID immediately. It accepts `env` and `cwd` as above. The child
+  inherits standard streams unless you supply `stdin_fd`, `stdout_fd` or
+  `stderr_fd`. The parent keeps its descriptors. `wait_process(pid, timeout_ms)`
+  returns the exit code (128 plus the signal for signal deaths). Omit the
+  timeout to wait indefinitely. A timeout of 0 through 2,147,483,647 ms
+  returns `null` if the child is still running. `stop_process(pid)` kills the
+  direct child if necessary and waits for its exit code. Once reaped, a
+  child cannot be waited for or stopped again.
+- `socket_pair()` returns two connected Linux Unix stream descriptors.
+  `unix_connect(path)` opens a filesystem socket. `socket_send(fd, data, pass_fd)`
+  sends all bytes and optionally passes a copy of one descriptor with the
+  first byte. `socket_receive(fd, count, timeout_ms)` follows the short-read,
+  EOF and timeout rules of `read_fd` below. It returns `null` on timeout or a
+  dictionary with `data` (bytes) and `fd` (new descriptor or `null`). Close
+  each of these descriptors with `fd_close(fd)`. They close on exec by
+  default. For example, pass one end as both `stdin_fd` and `stdout_fd`,
+  close that end in the parent and use the other end for two-way traffic.
+- `terminal_raw(fd)` saves the settings of one Linux terminal and switches
+  to raw input. Call `terminal_restore()` before switching again. At the
+  end of a script or a REPL submission, including errors and `exit`, the
+  runtime restores terminal settings, closes owned descriptors and stops
+  and reaps remaining direct children of `spawn_process`.
 - `read_fd(fd, count, timeout_ms = null)` reads up to `count` bytes from an open
   descriptor. It can return fewer bytes. Empty bytes mean EOF. The count must
   be between 1 and 1,073,741,823. On Linux, a timeout of 0 to 2,147,483,647 ms

@@ -1,0 +1,10 @@
+import libjihoop.numbers { LINUX_NR_OPENAT, LINUX_NR_IOCTL }
+
+// A private PTY master exposes its slave's settings, even across exec.
+pub fn open_terminal() -> i64 { syscall(LINUX_NR_OPENAT, -100, "/dev/ptmx", 0x80102) }
+
+pub fn local_flags(fd: i64) -> i64 {
+    var data = zeroed([10]u32)
+    if syscall(LINUX_NR_IOCTL, fd, 0x5401, &data) != 0 { return -1 }
+    data[3] as i64
+}

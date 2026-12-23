@@ -1,9 +1,14 @@
 import std.terminal { wait_input }
+import std.terminal as tty
+import libjihoop.socket as unix
 import std.directory { open_dir, next_file, close_dir }
 import "@libjihoop/numbers.jhp" {
     LINUX_NR_EXECVE, LINUX_NR_LSEEK, LINUX_NR_CHDIR, LINUX_NR_GETCWD,
-    LINUX_NR_UNLINKAT, LINUX_NR_CLOCK_GETTIME, LINUX_NR_WAIT4, LINUX_NR_PIDFD_OPEN, LINUX_NR_KILL
+    LINUX_NR_UNLINKAT, LINUX_NR_CLOCK_GETTIME, LINUX_NR_WAIT4, LINUX_NR_PIDFD_OPEN, LINUX_NR_KILL,
+    LINUX_NR_FCNTL
 }
+
+include "resources.jhp"
 
 struct ScriptTime { seconds: i64, nanos: i64 }
 
@@ -157,13 +162,17 @@ struct Process {
     dir: *u8
     input: *Object
     fd: i64
+    out: i64
+    err: i64
     binary: bool
     timeout: i64
 }
 
-fn process_options(m: *Machine, p: *Process, options: Value) -> bool {
+fn process_options(m: *Machine, p: *Process, options: Value, spawn: bool) -> bool {
     p.env = m.env
     p.fd = -1
+    p.out = -1
+    p.err = -1
     if options.kind == S_NULL { return true }
     if !expect(m, options, S_DICT) { return false }
     let pairs = options.obj
@@ -173,13 +182,22 @@ fn process_options(m: *Machine, p: *Process, options: Value) -> bool {
         let v = pairs.items[i + 1]
         i += 2
         if !expect(m, key, S_STR) || !c_string(m, key.obj) { return false }
-        if equal(key.obj.data, "input") {
+        if spawn && equal(key.obj.data, "stdin_fd") {
+            if !descriptor(m, v) { return false }
+            p.fd = v.n
+        } else if spawn && equal(key.obj.data, "stdout_fd") {
+            if !descriptor(m, v) { return false }
+            p.out = v.n
+        } else if spawn && equal(key.obj.data, "stderr_fd") {
+            if !descriptor(m, v) { return false }
+            p.err = v.n
+        } else if !spawn && equal(key.obj.data, "input") {
             if v.kind != S_BYTES && !expect(m, v, S_STR) { return false }
             p.input = v.obj
-        } else if equal(key.obj.data, "binary") {
+        } else if !spawn && equal(key.obj.data, "binary") {
             if !expect(m, v, S_BOOL) { return false }
             p.binary = v.n != 0
-        } else if equal(key.obj.data, "timeout_ms") {
+        } else if !spawn && equal(key.obj.data, "timeout_ms") {
             if !expect(m, v, S_INT) { return false }
             if v.n < 1 || v.n > 2147483647 {
                 fail(m, "timeout_ms must be between 1 and 2147483647")
@@ -209,7 +227,8 @@ fn process_options(m: *Machine, p: *Process, options: Value) -> bool {
                 j += 2
             }
         } else {
-            fail(m, join(m.heap, "unknown run option ", key.obj.data));
+            let message = if spawn { "unknown spawn_process option " } else { "unknown run option " }
+            fail(m, join(m.heap, message, key.obj.data));
             return false
         }
     }
@@ -224,8 +243,21 @@ fn child(m: *Machine, p: *Process, argv: **u8, out: i64, err: i64) {
         if m.calls[frame].done < -1 { os_close(m.calls[frame].writer.fd) }
         frame += 1
     }
-    if os_dup(out, 1) < 0 || os_dup(err, 2) < 0 { exit(126) }
-    if p.fd >= 0 && os_dup(p.fd, 0) < 0 { exit(126) }
+    // Preserve all three source descriptors before redirecting any destination.
+    var sources = [p.fd, out, err]
+    var dst = 0
+    while dst < 3 {
+        if sources[dst] >= 0 && sources[dst] < 3 {
+            sources[dst] = syscall(LINUX_NR_FCNTL, sources[dst], 1030, 3) // F_DUPFD_CLOEXEC
+            if sources[dst] < 0 { exit(126) }
+        }
+        dst += 1
+    }
+    dst = 0
+    while dst < 3 {
+        if sources[dst] >= 0 && os_dup(sources[dst], dst) < 0 { exit(126) }
+        dst += 1
+    }
     if p.dir != null && syscall(LINUX_NR_CHDIR, p.dir) != 0 {
         put(2, "cannot change working directory\n")
         exit(126)
@@ -263,8 +295,7 @@ fn wait_child(pid: i64, status: *i64) -> i64 {
 }
 
 // Poll a pidfd where available. Older kernels can wait in small steps
-// using wait4(WNOHANG). In either case use monotonic elapsed time and
-// reap the child before returning a timeout to Script.
+// using wait4(WNOHANG). Return zero on timeout, leaving ownership to the caller.
 fn timed_wait(m: *Machine, pid: i64, status: *i64, start: i64, ms: i64) -> i64 {
     var fd = syscall(LINUX_NR_PIDFD_OPEN, pid, 0)
     var waited = 0
@@ -274,12 +305,7 @@ fn timed_wait(m: *Machine, pid: i64, status: *i64, start: i64, ms: i64) -> i64 {
         if waited != 0 { break }
         let elapsed = clock_ns(m, 1).n - start
         let left = ms - elapsed / 1000000
-        if left <= 0 || m.failed {
-            syscall(LINUX_NR_KILL, pid, 9);
-            waited = wait_child(pid, status)
-            fail(m, "child process timed out");
-            break
-        }
+        if left <= 0 || m.failed { break }
         if fd >= 0 {
             let ready = wait_input(fd, left)
             if ready < 0 && ready != -4 { os_close(fd); fd = -1 }
@@ -296,7 +322,7 @@ fn run_process(m: *Machine, cmd: Value, options: Value) -> Value {
     if argv.data == null { return none() }
     if argv.len == 0 { return fail(m, "run expects a nonempty argument list") }
     var p = zeroed(Process)
-    if !process_options(m, &p, options) { return none() }
+    if !process_options(m, &p, options, false) { return none() }
     if p.input != null {
         p.fd = os_memfd("stdin")
         if p.fd < 3 || !write_all(p.fd, p.input.data, p.input.len) || !rewind(p.fd) {
@@ -321,7 +347,14 @@ fn run_process(m: *Machine, cmd: Value, options: Value) -> Value {
     var waited = -1
     if pid > 0 {
         if p.timeout == 0 { waited = wait_child(pid, &status) }
-        else { waited = timed_wait(m, pid, &status, start, p.timeout) }
+        else {
+            waited = timed_wait(m, pid, &status, start, p.timeout)
+            if waited == 0 {
+                syscall(LINUX_NR_KILL, pid, 9);
+                wait_child(pid, &status);
+                fail(m, "child process timed out");
+            }
+        }
     }
     if m.failed || pid < 0 || waited != pid || !rewind(out) || !rewind(err) {
         os_close(out)
@@ -332,10 +365,8 @@ fn run_process(m: *Machine, cmd: Value, options: Value) -> Value {
     let stderr = contents(m, err, p.binary)
     os_close(out)
     os_close(err)
-    var code = (status >> 8) & 255
-    if (status & 127) != 0 { code = 128 + (status & 127) }
     let result = container(m, S_DICT)
-    set_key(m, result.obj, string(m, "status"), number(code))
+    set_key(m, result.obj, string(m, "status"), exit_code(status))
     set_key(m, result.obj, string(m, "stdout"), stdout)
     set_key(m, result.obj, string(m, "stderr"), stderr)
     return result

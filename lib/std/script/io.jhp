@@ -180,7 +180,7 @@ fn descriptor(m: *Machine, fd: Value) -> bool {
 
 // A single read preserves short reads and returns empty bytes at EOF.
 // A timeout returns null. Ownership of the descriptor stays with the caller.
-fn read_chunk(m: *Machine, args: *Value, n: i64) -> Value {
+fn read_chunk(m: *Machine, args: *Value, n: i64, rights: bool) -> Value {
     if !descriptor(m, args[0]) || !expect(m, args[1], S_INT) { return none() }
     let fd = args[0].n
     let count = args[1].n
@@ -192,6 +192,7 @@ fn read_chunk(m: *Machine, args: *Value, n: i64) -> Value {
         if !ready_to_read(m, fd, ms) { return none() }
     }
     let data = alloc(m.heap, count + 1)
+    if rights { return receive_socket(m, fd, data, count) }
     var size = os_read(fd, data, count)
     while size == -4 { size = os_read(fd, data, count) }
     if size < 0 { return fail(m, "cannot read input") }

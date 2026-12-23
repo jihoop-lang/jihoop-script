@@ -345,10 +345,34 @@ fn call_builtin(m: *Machine, start: i64, op: bi.Operation, args: *Value, n: i64)
         bi.Lines => line_source(m, args, n)
         bi.Stdin => contents(m, 0, true)
         bi.Stdout => write_chunk(m, 1, a)
-        bi.ReadFd => read_chunk(m, args, n)
+        bi.ReadFd => read_chunk(m, args, n, false)
         bi.WriteFd => {
             if !descriptor(m, a) { return }
             write_chunk(m, a.n, args[1])
+        }
+        bi.TerminalRaw => {
+            if !descriptor(m, a) { return }
+            terminal_mode(m, a.n)
+        }
+        bi.TerminalRestore => terminal_mode(m, -1)
+        bi.SocketPair => local_pair(m)
+        bi.UnixConnect => {
+            if !expect(m, a, S_STR) || !c_string(m, a.obj) { return }
+            connect_unix(m, a.obj)
+        }
+        bi.SocketSend => {
+            if !descriptor(m, a) || !expect(m, args[1], S_BYTES) { return }
+            var passed = -1
+            if n == 3 && args[2].kind != S_NULL {
+                if !descriptor(m, args[2]) { return }
+                passed = args[2].n
+            }
+            send_socket(m, a.n, args[1].obj, passed)
+        }
+        bi.SocketReceive => read_chunk(m, args, n, true)
+        bi.FdClose => {
+            if !descriptor(m, a) { return }
+            release_fd(m, a.n)
         }
         bi.Read(binary) => {
             if !expect(m, a, S_STR) { return }
@@ -385,6 +409,21 @@ fn call_builtin(m: *Machine, start: i64, op: bi.Operation, args: *Value, n: i64)
             }
         }
         bi.Run => run_process(m, a, if n == 2 { args[1] } else { none() })
+        bi.SpawnProcess => spawn_process(m, a, if n == 2 { args[1] } else { none() })
+        bi.WaitProcess => {
+            if !expect(m, a, S_INT) { return }
+            var ms = -1
+            if n == 2 && args[1].kind != S_NULL {
+                if !expect(m, args[1], S_INT) { return }
+                ms = args[1].n
+                if ms < 0 || ms > 2147483647 { fail(m, "invalid wait timeout"); return }
+            }
+            reap_process(m, a.n, ms, false)
+        }
+        bi.StopProcess => {
+            if !expect(m, a, S_INT) { return }
+            reap_process(m, a.n, 0, true)
+        }
         bi.Clock(id) => clock_ns(m, id)
         bi.Sleep => {
             if !expect(m, a, S_INT) { return }

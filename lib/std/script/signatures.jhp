@@ -14,6 +14,8 @@ pub type Operation = Length | Push | Get | Pop | Contains | Find | Count | Range
     | Ord | Chr | LetterCase(Case) | Trim | Split | SplitOnce | Join | Replace | HasPrefix | HasSuffix
     | Decode | ToHex | FromHex | JsonParse | JsonStringify
     | Display(i64, bool) | Input | Lines | Stdin | Stdout | ReadFd | WriteFd | Read(bool) | Write(i64)
+    | TerminalRaw | TerminalRestore | SocketPair | UnixConnect | SocketSend | SocketReceive | FdClose
+    | SpawnProcess | WaitProcess | StopProcess
     | Cwd | ListDir | TempDir | Inspect(Query) | Mkdir | Remove(bool)
     | Env | Run | Clock(i64) | Sleep | Assert | Exit
 
@@ -117,6 +119,13 @@ pub fn registry(a: *Arena) -> Registry {
     define(b, "write_stdout", Stdout, 1, "data")
     define(b, "read_fd", ReadFd, 2, "fd count timeout_ms")
     define(b, "write_fd", WriteFd, 2, "fd data")
+    define(b, "terminal_raw", TerminalRaw, 1, "fd")
+    define(b, "terminal_restore", TerminalRestore, 0, "")
+    define(b, "socket_pair", SocketPair, 0, "")
+    define(b, "unix_connect", UnixConnect, 1, "path")
+    define(b, "socket_send", SocketSend, 2, "fd data pass_fd")
+    define(b, "socket_receive", SocketReceive, 2, "fd count timeout_ms")
+    define(b, "fd_close", FdClose, 1, "fd")
     define(b, "read_text", Read(false), 1, "path")
     define(b, "read_bytes", Read(true), 1, "path")
     define(b, "write_text", Write(S_STR), 2, "path text")
@@ -134,6 +143,9 @@ pub fn registry(a: *Arena) -> Registry {
     define(b, "rmdir", Remove(true), 1, "path")
     define(b, "env", Env, 0, "name fallback")
     define(b, "run", Run, 1, "argv options")
+    define(b, "spawn_process", SpawnProcess, 1, "argv options")
+    define(b, "wait_process", WaitProcess, 1, "pid timeout_ms")
+    define(b, "stop_process", StopProcess, 1, "pid")
     define(b, "time_ns", Clock(0), 0, "")
     define(b, "monotonic_ns", Clock(1), 0, "")
     define(b, "sleep_ms", Sleep, 1, "ms")

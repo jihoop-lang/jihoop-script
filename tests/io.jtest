@@ -507,6 +507,52 @@ group io "Filesystem, streams and child processes" {
             assert(err_result.status == 0 && err_result.stdout == b"" && err_result.stderr == b"지후")
         `
     }
+    test sockets "Pass a descriptor with binary data, observe EOF and reject double closes" {
+        script `
+            let a, b = socket_pair()
+            assert(socket_receive(b, 100, 0) == null)
+            socket_send(fd=a, data=b"\0\xff", pass_fd=b)
+            let packet = socket_receive(b, 1, timeout_ms=1000)
+            assert(packet.data == b"\0" && packet.fd != b)
+            assert(socket_receive(b, 4) == {"data": b"\xff", "fd": null})
+            fd_close(b)
+            socket_send(packet.fd, b"한글")
+            assert(read_fd(a, 6) == b"한글")
+            fd_close(packet.fd)
+            assert(socket_receive(a, 1) == {"data": b"", "fd": null})
+            assert(try { socket_send(a, b"x"); false } catch e { "send" in e.message })
+            fd_close(a)
+            for fd in [a, 1] { assert(try { fd_close(fd); false } catch e { "owned" in e.message }) }
+            assert(try { unix_connect("x\0y"); false } catch e { "NUL" in e.message })
+            assert(try { unix_connect("{root}/absent"); false } catch e { "connect" in e.message })
+        `
+    }
+    test process "Connect a full-duplex child, poll it, preserve literal arguments and wait exactly once" {
+        script `
+            let a, b = socket_pair()
+            let code = 'assert(env("MESSAGE") == args[0] && cwd() == args[1]); socket_send(1, read_fd(0, 2)); exit(23)'
+            let word = "한 글 $HOME ;"
+            let pid = spawn_process([compiler, "-c", code, word, root], {"stdin_fd":b, "stdout_fd":b,
+                                    "cwd":root, "env":{"MESSAGE":word}})
+            fd_close(b)
+            assert(wait_process(pid, 0) == null && wait_process(pid, 5) == null)
+            socket_send(a, b"\xff\0")
+            assert(read_fd(a, 8, 3000) == b"\xff\0" && wait_process(pid, 3000) == 23)
+            assert(read_fd(a, 1, 0) == b"")
+            fd_close(a)
+            assert(try { stop_process(pid); false } catch e { "reaped" in e.message })
+            assert(try { stop_process(-1); false } catch e { "unknown" in e.message })
+            let sleepy = spawn_process([compiler, "-c", "sleep_ms(30000)"])
+            assert(stop_process(sleepy) == 137)
+            assert(try { spawn_process([compiler], {"input": ""}); false } catch e { "unknown" in e.message })
+            assert(try { wait_process(pid, -1); false } catch e { "timeout" in e.message })
+        `
+    }
+    test resource-cleanup "Restore terminal state on normal exit, explicit exit and errors across VM and native calls" {
+        run "run" "tests/terminal.jhps"
+        run "build" "tests/terminal.jhps" "-o" "${tmp}/terminal"
+        exec "${tmp}/terminal" timeout 10
+    }
     test clock "Check clocks, sleep and timeout bounds, then reap a timed-out child" {
         script `
             // Timed-out child processes are reaped before control reaches catch.
