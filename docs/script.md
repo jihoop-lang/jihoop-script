@@ -554,9 +554,10 @@ println(json_stringify({"total": total}))  // {"total":42}
   `stderr_fd`. The parent keeps its descriptors. `wait_process(pid, timeout_ms)`
   returns the exit code (128 plus the signal for signal deaths). Omit the
   timeout to wait indefinitely. A timeout of 0 through 2,147,483,647 ms
-  returns `null` if the child is still running. `stop_process(pid)` kills the
-  direct child if necessary and waits for its exit code. Once reaped, a
-  child cannot be waited for or stopped again.
+  returns `null` if the child is still running. `stop_process(pid, grace_ms=0)`
+  kills the direct child if necessary and waits for its exit code. With a
+  positive grace period it first sends SIGTERM and waits that many milliseconds
+  before using SIGKILL. Once reaped, a child cannot be waited for or stopped again.
 - `socket_pair()` returns two connected Linux Unix stream descriptors.
   `unix_connect(path)` opens a filesystem socket. `socket_send(fd, data, pass_fd)`
   sends all bytes and optionally passes a copy of one descriptor with the
@@ -577,6 +578,10 @@ println(json_stringify({"total": total}))  // {"total":42}
   returns `null` if the descriptor is still unreadable. Zero polls immediately.
   `write_fd(fd, data)` writes all the supplied bytes. Both calls leave the
   descriptor open. The caller is responsible for closing it.
+- Use `read_exact(fd, count, timeout_ms=null)` from
+  [@std/io.jhps](../lib/std/io.jhps) to read a whole binary field, including
+  a zero-length one. A single deadline covers all short reads. A timeout or
+  early EOF raises an error and any bytes already read have been consumed.
 - `http_get(url)` uses `curl` on the Linux `PATH` to fetch HTTP or HTTPS
   text. Other operations do not require curl. For a JSON endpoint use
   `http_get(url) |> json_parse()`.

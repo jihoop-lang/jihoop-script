@@ -422,7 +422,13 @@ fn call_builtin(m: *Machine, start: i64, op: bi.Operation, args: *Value, n: i64)
         }
         bi.StopProcess => {
             if !expect(m, a, S_INT) { return }
-            reap_process(m, a.n, 0, true)
+            var grace = 0
+            if n == 2 {
+                if !expect(m, args[1], S_INT) { return }
+                grace = args[1].n
+                if grace < 0 || grace > 2147483647 { fail(m, "invalid stop grace period"); return }
+            }
+            reap_process(m, a.n, grace, true)
         }
         bi.Clock(id) => clock_ns(m, id)
         bi.Sleep => {

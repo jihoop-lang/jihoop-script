@@ -145,7 +145,7 @@ pub fn registry(a: *Arena) -> Registry {
     define(b, "run", Run, 1, "argv options")
     define(b, "spawn_process", SpawnProcess, 1, "argv options")
     define(b, "wait_process", WaitProcess, 1, "pid timeout_ms")
-    define(b, "stop_process", StopProcess, 1, "pid")
+    define(b, "stop_process", StopProcess, 1, "pid grace_ms")
     define(b, "time_ns", Clock(0), 0, "")
     define(b, "monotonic_ns", Clock(1), 0, "")
     define(b, "sleep_ms", Sleep, 1, "ms")

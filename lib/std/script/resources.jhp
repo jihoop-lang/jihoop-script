@@ -115,6 +115,9 @@ fn reap_process(m: *Machine, pid: i64, ms: i64, stop: bool) -> Value {
     let host = host_state(m)
     let link = locate(&host.children, pid)
     if *link == null { return fail(m, "unknown or reaped child process") }
+    // Until wait4 reaps the child its PID cannot be reused. Give servers
+    // a chance to unlink their sockets before falling back to SIGKILL.
+    if stop && ms > 0 { syscall(LINUX_NR_KILL, pid, 15); }
     var status = 0
     var waited = 0
     if ms < 0 { waited = wait_child(pid, &status) }

@@ -1,0 +1,27 @@
+// Read one fixed-size field from a byte stream. Use a single deadline for
+// the whole field, including short reads. A failed read can consume a prefix.
+pub fn read_exact(fd: int, count: int, timeout_ms=null) {
+    assert(count >= 0 && count <= 1073741823, "invalid read_exact count")
+    var until = null
+    if timeout_ms != null {
+        assert(type(timeout_ms) == "int" && timeout_ms >= 0 && timeout_ms <= 2147483647,
+               "invalid read_exact timeout")
+        until = monotonic_ns() + timeout_ms * 1000000
+    }
+    let chunks = []
+    var left = count
+    while left > 0 {
+        var ms = null
+        if until != null {
+            let ns = until - monotonic_ns()
+            if ns < 0 && timeout_ms != 0 { throw "read_exact timed out with {left} bytes left" }
+            ms = if ns <= 0 { 0 } else { (ns + 999999) / 1000000 }
+        }
+        let part = read_fd(fd, min([65536, left]), ms)
+        if part == null { throw "read_exact timed out with {left} bytes left" }
+        if len(part) == 0 { throw "unexpected EOF with {left} bytes left" }
+        chunks.push(part)
+        left -= len(part)
+    }
+    join(chunks, b"")
+}

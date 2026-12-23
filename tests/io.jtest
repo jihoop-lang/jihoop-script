@@ -527,6 +527,23 @@ group io "Filesystem, streams and child processes" {
             assert(try { unix_connect("{root}/absent"); false } catch e { "connect" in e.message })
         `
     }
+    test exact "Read a fixed-size binary field across short reads and distinguish timeout from EOF" {
+        script `
+            import "@std/io.jhps" { read_exact }
+            let a, b = socket_pair()
+            assert(read_exact(a, 0, 0) == b"")
+            assert(try { read_exact(a, -1); false } catch e { "count" in e.message })
+            assert(try { read_exact(a, 1, -1); false } catch e { "timeout" in e.message })
+            socket_send(b, b"\xff" * 65537 + b"!")
+            assert(read_exact(a, 65537, 1000) == b"\xff" * 65537)
+            assert(read_exact(a, 1, 0) == b"!")
+            assert(try { read_exact(a, 1, 2); false } catch e { "timed out" in e.message })
+            socket_send(b, b"hi")
+            fd_close(b)
+            assert(try { read_exact(a, 3); false } catch e { "EOF with 1" in e.message })
+            fd_close(a)
+        `
+    }
     test process "Connect a full-duplex child, poll it, preserve literal arguments and wait exactly once" {
         script `
             let a, b = socket_pair()
@@ -544,6 +561,10 @@ group io "Filesystem, streams and child processes" {
             assert(try { stop_process(-1); false } catch e { "unknown" in e.message })
             let sleepy = spawn_process([compiler, "-c", "sleep_ms(30000)"])
             assert(stop_process(sleepy) == 137)
+            let another = spawn_process([compiler, "-c", "sleep_ms(30000)"])
+            assert(try { stop_process(another, -1); false } catch e { "grace" in e.message })
+            assert(stop_process(another, grace_ms=1000) == 143)
+            assert(try { stop_process(another, 10); false } catch e { "reaped" in e.message })
             assert(try { spawn_process([compiler], {"input": ""}); false } catch e { "unknown" in e.message })
             assert(try { wait_process(pid, -1); false } catch e { "timeout" in e.message })
         `

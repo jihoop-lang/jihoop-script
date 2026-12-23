@@ -555,8 +555,10 @@ println(json_stringify({"total": total}))  // {"total":42}
   부모 쪽 디스크립터는 그대로 열려 있습니다. `wait_process(pid, timeout_ms)`는
   종료 코드(시그널로 종료되면 128에 번호를 더한 값)를 반환합니다. 시간을
   생략하면 종료까지 기다립니다. 0에서 2,147,483,647밀리초까지 지정할 수
-  있고 시간 안에 종료되지 않으면 `null`을 반환합니다. `stop_process(pid)`는
+  있고 시간 안에 종료되지 않으면 `null`을 반환합니다. `stop_process(pid, grace_ms=0)`는
   직접 실행한 자식이 아직 실행 중이면 강제 종료하고 종료 코드를 받습니다.
+  양수로 유예 시간을 주면 SIGTERM을 먼저 보낸 뒤 그 시간(밀리초)까지
+  기다리고 계속 실행 중인 경우에만 SIGKILL을 보냅니다.
   종료 코드를 받은 자식은 다시 기다리거나 종료할 수 없습니다.
 - `socket_pair()`는 연결된 리눅스 유닉스 스트림 디스크립터 두 개를 반환합니다.
   `unix_connect(path)`로 파일 시스템 소켓에 연결합니다. `socket_send(fd, data, pass_fd)`는
@@ -578,6 +580,10 @@ println(json_stringify({"total": total}))  // {"total":42}
   2,147,483,647밀리초로 지정하면 시간 안에 읽을 수 없을 때 `null`을 반환합니다.
   0은 즉시 확인합니다. `write_fd(fd, data)`는 주어진 바이트열을 모두 씁니다.
   두 함수 모두 파일 디스크립터를 닫지 않으므로 호출자가 닫아야 합니다.
+- 길이가 정해진 바이너리 필드는 [@std/io.jhps](../../lib/std/io.jhps)의
+  `read_exact(fd, count, timeout_ms=null)`로 읽습니다. 길이가 0이어도 되고
+  여러 번에 걸쳐 읽을 때도 전체에 시간 제한 하나를 적용합니다. 시간 초과나
+  이른 파일 끝은 오류이며 이미 읽은 데이터는 소비된 상태입니다.
 - `http_get(url)`은 리눅스의 `PATH`에서 `curl`을 찾아 HTTP 또는 HTTPS로 텍스트를
   가져옵니다. 다른 기능에는 curl이 필요하지 않습니다. JSON 응답은
   `http_get(url) |> json_parse()`로 읽을 수 있습니다.
