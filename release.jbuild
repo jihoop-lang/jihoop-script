@@ -1,0 +1,7 @@
+manifest "compiler"
+stdlib "@jihoop/lib"
+tree "@jihoop/lib" "lib"
+tree "lib" "lib"
+tree "docs" "docs"
+copy "LICENSE" "LICENSE"
+library "libmath"

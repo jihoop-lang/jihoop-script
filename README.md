@@ -12,6 +12,11 @@ from the first line, try expressions in a REPL, import functions written in
 
 ## Install
 
+With [jpm](https://github.com/jihoop-lang/jpm), run
+`jpm install jihoop-script --tag v0.1.0`. The [release recipe](release.jbuild)
+ships the compiler, its matching libraries and the offline manual.
+Use `--source` to build the same version locally with jbuild.
+
 On Linux x86-64 or AArch64, install the command, runtime, libraries and
 offline manual in `~/.local`. The installer checks the archive's SHA-256
 digest and creates `~/.local/bin/jihoop-script`. It leaves `jihoop` alone.

@@ -4,6 +4,10 @@
 `sum(range(10))`을 입력해 보세요. 브라우저에서는 [플레이그라운드](https://jihoop-lang.github.io/jihoop-script/#playground)에서
 실행 인자와 표준 입력을 바꿀 수 있습니다.
 
+jpm을 쓴다면 `jpm install jihoop-script --tag v0.1.0`으로 컴파일러와
+라이브러리, 오프라인 설명서를 설치합니다. jbuild로 직접 빌드하려면
+`--source`를 붙이세요.
+
 ## 스크립트 작성하기
 
 - [Jihoop Script](script.md)에서 문법, 함수, 내장 연산과 네이티브 함수 호출을 익힙니다.

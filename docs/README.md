@@ -5,6 +5,10 @@ type `sum(range(10))` in `jihoop-script repl`. In the
 [playground](https://jihoop-lang.github.io/jihoop-script/#playground) you can also
 set arguments and standard input.
 
+With jpm, run `jpm install jihoop-script --tag v0.1.0` to install the
+compiler, libraries and offline manual. Add `--source` to build locally
+with jbuild.
+
 ## Writing scripts
 
 - [Jihoop Script](script.md) covers syntax, functions, built-ins and native calls.
