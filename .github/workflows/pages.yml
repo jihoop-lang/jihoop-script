@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: jihoop-lang/jbuild@89bc47f8b50cfe8554e2c8e4106b6cf7b45bc650 # Jihoop 0.16.0
+      - uses: jihoop-lang/jbuild@fae0e0590a5f883da7e26842c86743ef8c8df7c7 # Jihoop 0.16.1
         with:
           script: 'false'
       - name: Resolve the compiler from the local Jihoop checkout

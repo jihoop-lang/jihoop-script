@@ -40,6 +40,18 @@ assert(revision in read_text("jihoop.lock"))`
         env "PATH" ""
         run "run" "--offline" "-c" `import "@c/src/answer.jhps" { read }; println(read())` stdout "42\n" stderr ""
     }
+    test launch "Keep the warm cache and lock intact when Git cannot start for another import" {
+        script `import "@std/testing.jhps" { run_checked }
+let pins = read_bytes("jihoop.lock")
+let cache = listdir(".jihoop/deps")
+let source = read_text("jihoop.jihoop")
+let cmd = [env("JIHOOP_SCRIPT"), "check", "-c", 'import "@extra/src/answer.jhps" { read }']
+for ref in ['branch "main"', 'rev "' + "a" * 40 + '"'] {
+    write_text("jihoop.jihoop", source + '\ndep extra git "../dep" ' + ref)
+    run_checked(cmd, {"env": {"PATH": ""}}, 1, "", "requires git on PATH")
+    assert(read_bytes("jihoop.lock") == pins && listdir(".jihoop/deps") == cache)
+}`
+    }
     test script "Reject a relative Script import outside the checkout" {
         run "check" "--offline" "-c" `import "@c/src/script.jhps" { read }` status 1 diagnostic "inside its Git checkout"
     }

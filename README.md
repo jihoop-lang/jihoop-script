@@ -60,7 +60,7 @@ and [native calls](examples/script/native.jhps). Existing scripts use
 ## Build from source
 
 Use [jbuild](https://github.com/jihoop-lang/jbuild) on Linux x86-64 or AArch64 with Git, gzip and standard shell utilities.
-The first build fetches the [pinned Jihoop 0.16.0 sources](compiler/jihoop.lock).
+The first build fetches the [pinned Jihoop 0.16.1 sources](compiler/jihoop.lock).
 The build uses the seed in that checkout even if an older compiler is on
 `PATH`. Set `JIHOOP` to choose a compatible compiler explicitly. Later builds
 can use the cached sources offline.
