@@ -37,6 +37,8 @@ NODE_PATH="$PWD/out/browser/node_modules" jbuild test browser
 
 - Keep [English](../docs/) and [Korean](../docs/ko/) headings in the same order.
   Both the offline reader and Folio use the chapter links in `README.md`.
+  List each chapter once as `- [Title](name.md)`. Put section links such as
+  `script.md#language-server` in the chapter description.
 - Mark editable code fences with `jhps`. The
   [worker test](../tests/playground.mjs) compares the examples with the
   Markdown and checks their output in both languages.

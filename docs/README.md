@@ -19,7 +19,8 @@ and offline manual. Add `--source` to build locally with jbuild 0.2.0.
 ## Writing scripts
 
 - [Jihoop Script](script.md) covers syntax, functions, built-ins and native calls.
-- [Language server](script.md#language-server) explains how to use `jihoop-script lsp` for both languages.
+  See [Language server](script.md#language-server) to set up `jihoop-script lsp`
+  for both `.jhps` and `.jhp` files.
 - [Modules and runtime](api.md) lists the standard modules, virtual machine and source files.
 
 Run `jihoop-script doc script` for the guide or `jihoop-script search CSV` to

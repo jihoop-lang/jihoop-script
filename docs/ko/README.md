@@ -19,7 +19,8 @@ Linux x86-64와 ARM64, Apple Silicon macOS, Windows x64에서 jpm 0.2.0을
 ## 스크립트 작성하기
 
 - [Jihoop Script](script.md)에서 문법, 함수, 내장 연산과 네이티브 함수 호출을 익힙니다.
-- [언어 서버](script.md#언어-서버)에서 `jihoop-script lsp`로 두 언어를 함께 편집하는 방법을 알아봅니다.
+  [언어 서버](script.md#언어-서버)에서는 `.jhps`와 `.jhp` 파일을 함께 편집하도록
+  `jihoop-script lsp`를 설정하는 방법을 설명합니다.
 - [모듈과 실행 환경](api.md)에서 표준 모듈, 가상 머신과 소스 코드를 찾을 수 있습니다.
 
 `jihoop-script doc script`로 안내서를 열고 `jihoop-script search CSV`로 검색합니다.

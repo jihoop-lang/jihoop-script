@@ -48,6 +48,12 @@ group cli "Command-line input, options and diagnostics" {
             }
             """
     }
+    test manual "List the English and Korean offline manuals" {
+        env "JIHOOP_DOCS" "${root}/docs"
+        run "doc" contains "Modules and runtime" stderr ""
+        env "JIHOOP_DOCS" "${root}/docs/ko"
+        run "doc" contains "모듈과 실행 환경" stderr ""
+    }
     test positions "Distinguish command text and stdin in error positions" {
         script `
             expect([compiler, "-c"], 2, "", "usage:")
