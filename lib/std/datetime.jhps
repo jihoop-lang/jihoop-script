@@ -114,5 +114,5 @@ pub fn parse_iso(text: str, offset: int = 0) -> int {
     timestamp(year, month, day, hour, minute, second, zone)
 }
 
-// This is the only function in the module that reads the Linux clock.
+// This is the only function in the module that reads the system clock.
 pub fn now() -> int { floor_div(time_ns(), 1000000000) }

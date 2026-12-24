@@ -1,4 +1,4 @@
-name: Publish Linux packages
+name: Publish native packages
 
 on:
   push:

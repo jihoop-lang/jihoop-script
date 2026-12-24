@@ -16,7 +16,7 @@ pub type Operation = Length | Push | Get | Pop | Contains | Find | Count | Range
     | Display(i64, bool) | Input | Lines | Stdin | Stdout | ReadFd | WriteFd | Read(bool) | Write(i64)
     | TerminalRaw | TerminalRestore | SocketPair | UnixConnect | SocketSend | SocketReceive | FdClose
     | SpawnProcess | WaitProcess | StopProcess
-    | Cwd | ListDir | TempDir | Inspect(Query) | Mkdir | Remove(bool)
+    | HostTarget | PathRoot | Cwd | ListDir | TempDir | Inspect(Query) | Mkdir | Remove(bool)
     | Env | Run | Clock(i64) | Sleep | Assert | Exit
 
 pub struct Signature {
@@ -130,6 +130,8 @@ pub fn registry(a: *Arena) -> Registry {
     define(b, "read_bytes", Read(true), 1, "path")
     define(b, "write_text", Write(S_STR), 2, "path text")
     define(b, "write_bytes", Write(S_BYTES), 2, "path data")
+    define(b, "host_target", HostTarget, 0, "")
+    define(b, "path_root", PathRoot, 1, "path")
     define(b, "cwd", Cwd, 0, "")
     define(b, "listdir", ListDir, 0, "path")
     define(b, "tempdir", TempDir, 0, "parent")

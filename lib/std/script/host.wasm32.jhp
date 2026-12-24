@@ -1,32 +1,30 @@
+include "sockets.unavailable.jhp"
+
+fn open_text(path: *u8) -> i64 { os_open(path) }
 fn create_text(path: *u8) -> i64 { os_create(path) }
-fn clock_ns(m: *Machine, id: i64) -> Value { fail(m, "clocks require Linux") }
-fn delay_ms(m: *Machine, ms: i64) -> Value { fail(m, "sleep_ms requires Linux") }
+fn clock_ns(m: *Machine, id: i64) -> Value { fail(m, "clocks require a native host") }
+fn delay_ms(m: *Machine, ms: i64) -> Value { fail(m, "sleep_ms requires a native host") }
 
 fn ready_to_read(m: *Machine, fd: i64, ms: i64) -> bool {
-    fail(m, "read_fd timeouts require Linux");
+    fail(m, "read_fd timeouts require a native host");
     return false
 }
 
 fn working_directory(m: *Machine) -> Value { string(m, ".") }
-fn create_directory(m: *Machine, path: *u8) -> Value { fail(m, "mkdir requires Linux") }
-fn temporary_directory(m: *Machine, parent: *u8) -> Value { fail(m, "tempdir requires Linux") }
-fn remove_entry(m: *Machine, path: *u8, dir: bool) -> Value { fail(m, "removal requires Linux") }
-fn directory_entries(m: *Machine, path: *u8) -> Value { fail(m, "listdir requires Linux") }
+fn create_directory(m: *Machine, path: *u8) -> Value { fail(m, "mkdir requires a native host") }
+fn temporary_directory(m: *Machine, parent: *u8) -> Value { fail(m, "tempdir requires a native host") }
+fn remove_entry(m: *Machine, path: *u8, dir: bool) -> Value { fail(m, "removal requires a native host") }
+fn directory_entries(m: *Machine, path: *u8) -> Value { fail(m, "listdir requires a native host") }
 
 fn environment(m: *Machine, key: *Object, fallback: Value) -> Value { fallback }
 fn environment_copy(m: *Machine) -> Value { container(m, S_DICT) }
 
 fn run_process(m: *Machine, cmd: Value, options: Value) -> Value {
-    fail(m, "run requires Linux")
+    fail(m, "run requires a native host")
 }
 
 struct HostState { unused: bool }
 fn finish_host(m: *Machine) -> bool { true }
-fn terminal_mode(m: *Machine, fd: i64) -> Value { fail(m, "terminal modes require Linux") }
-fn local_pair(m: *Machine) -> Value { fail(m, "Unix sockets require Linux") }
-fn connect_unix(m: *Machine, path: *Object) -> Value { fail(m, "Unix sockets require Linux") }
-fn send_socket(m: *Machine, fd: i64, data: *Object, passed: i64) -> Value { fail(m, "Unix sockets require Linux") }
-fn receive_socket(m: *Machine, fd: i64, data: *u8, size: i64) -> Value { fail(m, "Unix sockets require Linux") }
-fn release_fd(m: *Machine, fd: i64) -> Value { fail(m, "fd_close requires Linux") }
-fn spawn_process(m: *Machine, cmd: Value, options: Value) -> Value { fail(m, "spawn_process requires Linux") }
-fn reap_process(m: *Machine, pid: i64, ms: i64, stop: bool) -> Value { fail(m, "waiting for children requires Linux") }
+fn terminal_mode(m: *Machine, fd: i64) -> Value { fail(m, "terminal modes require a native host") }
+fn spawn_process(m: *Machine, cmd: Value, options: Value) -> Value { fail(m, "spawn_process requires a native host") }
+fn reap_process(m: *Machine, pid: i64, ms: i64, stop: bool) -> Value { fail(m, "waiting for children requires a native host") }

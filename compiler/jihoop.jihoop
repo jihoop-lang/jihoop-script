@@ -2,4 +2,4 @@ package "jihoop-script" {
     version "0.1.0"
     entry "main.jhp"
 }
-dep jihoop git "https://github.com/jihoop-lang/jihoop.git" tag "v0.13.0"
+dep jihoop git "https://github.com/jihoop-lang/jihoop.git" rev "9d74873eac59164d1b158004d4985b3ac2e28348"

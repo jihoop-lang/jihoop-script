@@ -1,30 +1,33 @@
-// POSIX path operations use "/" on every target. Only absolute,
-// relative and directory traversal need a working directory or files.
+// Use the host's path roots. Emit forward slashes so paths remain usable
+// in module names and arguments on every target.
 import "re.jhps" as re
 
+let windows = host_target() == "x86_64-windows"
+fn slashes(s) { if windows { s.replace("\\", "/") } else { s } }
 fn assemble(parts) { join(parts, "/") }
 
+pub fn is_absolute(path: str) -> bool { path_root(path) != "" }
+
 pub fn join(first: str, ...parts) -> str {
-    var path = first
-    for part in parts {
-        assert(type(part) == "str", "expected a string path component")
-        if path == "" || part.starts_with("/") { path = part }
+    var path = slashes(first)
+    for value in parts {
+        assert(type(value) == "str", "expected a string path component")
+        let part = slashes(value)
+        if path == "" || is_absolute(part) { path = part }
         else if path.ends_with("/") { path += part }
         else { path += "/" + part }
     }
     path
 }
 
-pub fn is_absolute(path: str) -> bool { path.starts_with("/") }
-
-// Keep exactly two leading slashes distinct, as in POSIX normpath.
+// Keep exactly two leading slashes distinct on POSIX. On Windows the
+// server and share, or the drive letter, belong to the root.
 pub fn normalize(path: str) -> str {
-    var prefix = ""
-    if is_absolute(path) {
-        prefix = if path.starts_with("//") && !path.starts_with("///") { "//" } else { "/" }
-    }
+    let name = slashes(path)
+    var prefix = path_root(name)
+    if !windows && name.starts_with("//") && !name.starts_with("///") { prefix = "//" }
     let parts = []
-    for part in path.split("/") {
+    for part in name[len(prefix):].split("/") {
         if part == "" || part == "." { continue }
         if part == ".." {
             if len(parts) > 0 && parts[-1] != ".." { parts.pop(); continue }
@@ -32,28 +35,55 @@ pub fn normalize(path: str) -> str {
         }
         parts.push(part)
     }
-    if len(parts) == 0 && prefix == "" { return "." }
+    if len(parts) == 0 { return if prefix == "" { "." } else { prefix } }
+    if prefix != "" && !prefix.ends_with("/") { prefix += "/" }
     prefix + assemble(parts)
 }
 
 fn name_start(path) {
+    let root = len(path_root(path))
     var i = len(path)
-    while i > 0 && path[i-1] != "/" { i -= 1 }
+    while i > root && path[i-1] != "/" { i -= 1 }
     i
 }
 
-pub fn basename(path: str) -> str { path[name_start(path):] }
+pub fn basename(path: str) -> str {
+    let name = slashes(path)
+    name[name_start(name):]
+}
 
 pub fn dirname(path: str) -> str {
-    let end = name_start(path)
+    let name = slashes(path)
+    let root = len(path_root(name))
+    let end = name_start(name)
     var i = end
-    while i > 0 && path[i-1] == "/" { i -= 1 }
-    if i == 0 { path[:end] } else { path[:i] }
+    while i > root && name[i-1] == "/" { i -= 1 }
+    if i == root && !windows { name[:end] } else { name[:i] }
+}
+
+// Keep existing directories. Another caller can create a missing parent
+// between our directory check and mkdir, so recheck on failure.
+pub fn makedirs(path: str) {
+    assert(path != "", "expected a directory path")
+    var dir = slashes(path)
+    let pending = []
+    while !is_dir(dir) {
+        pending.push(dir)
+        let parent = dirname(dir)
+        if parent == "" || parent == dir { break }
+        dir = parent
+    }
+    while len(pending) > 0 {
+        let part = pending.pop()
+        try { mkdir(part) } catch err {
+            if !is_dir(part) { throw err }
+        }
+    }
 }
 
 // The leading dots of a hidden filename do not introduce a suffix.
 pub fn splitext(path: str) -> list {
-    let start = name_start(path)
+    let start = name_start(slashes(path))
     var i = len(path)
     while i > start && path[i-1] != "." { i -= 1 }
     if i > start {
@@ -69,14 +99,19 @@ pub fn suffix(path: str) -> str { splitext(path)[1] }
 pub fn absolute(path: str) -> str {
     if is_absolute(path) { return normalize(path) }
     let root = cwd()
-    assert(is_absolute(root), "resolving a relative path requires Linux")
+    assert(is_absolute(root), "resolving a relative path requires a native host")
     normalize(join(root, path))
 }
 
 pub fn relative(path: str, start: str = ".") -> str {
-    fn parts(s) { [x for x in absolute(s).split("/") if x != "" && x != "."] }
-    let src = parts(start)
-    let dest = parts(path)
+    fn parts(s) { [x for x in s[len(path_root(s)):].split("/") if x != "" && x != "."] }
+    let origin = absolute(start)
+    let target = absolute(path)
+    if windows {
+        assert(path_root(origin).lower() == path_root(target).lower(), "paths have different roots")
+    }
+    let src = parts(origin)
+    let dest = parts(target)
     var i = 0
     while i < len(src) && i < len(dest) && src[i] == dest[i] { i += 1 }
     if i == len(src) && i == len(dest) { return "." }
@@ -157,9 +192,10 @@ pub fn files(root: str = ".", recursive: bool = true, file_links: bool = false) 
 }
 
 pub fn glob(pattern: str, root: str = ".", hidden: bool = false) -> list {
-    assert(!is_absolute(pattern), "expected a relative glob pattern")
-    let parts = [p for p in pattern.split("/") if p != "" && p != "."]
+    let name = slashes(pattern)
+    assert(!is_absolute(name), "expected a relative glob pattern")
+    let parts = [p for p in name.split("/") if p != "" && p != "."]
     assert(!(".." in parts), "use root to select the glob directory")
-    if len(parts) == 0 || pattern.ends_with("/") { return [] }
+    if len(parts) == 0 || name.ends_with("/") { return [] }
     scan(root, parts, hidden, false)
 }

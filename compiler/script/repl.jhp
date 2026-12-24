@@ -1,3 +1,8 @@
+import std.terminal { is_terminal }
+import "../../lib/std/script/input.jhp" { input_unit }
+
+include "repl_validate.jhp"
+
 // Read one submission without buffering future input intended for input().
 // The actual parser still validates every token and matching delimiter.
 struct Continuation { depth: i64, quote: u8, comment: i64 }
@@ -35,39 +40,22 @@ fn sc_read(a: *Arena, tty: bool) -> *u8 {
             if start == 0 { put(2, ">>> ") } else { put(2, "... ") }
         }
         while true {
-            var ch = 0
-            let n = os_read(0, (&ch) as *u8, 1)
+            var ch = zeroed([4]u8)
+            let n = input_unit(&ch[0])
             if n == -4 { continue }
             if n < 0 { fatal("cannot read REPL input") }
             if n == 0 {
                 if b.len == 0 { return null }
                 return as_c_string(b)
             }
-            if ch == 0 { fatal("NUL in REPL input") }
-            if ch == 10 { break }
-            if ch != 13 { push(b, ch) }
+            if ch[0] == 0 { fatal("NUL in REPL input") }
+            if ch[0] == 10 { break }
+            if ch[0] != 13 { append(b, &ch[0], n) }
         }
         if !sc_incomplete(&state, b.data + start, b.len - start) { break }
         push(b, '\n')
     }
     return as_c_string(b)
-}
-
-// Compiler diagnostics terminate their process. Validate just the new
-// submission in a child before extending the live program. Neither the
-// probe nor a later submission replays any user effects.
-fn sc_validate(p: *Script, s: *Source) -> bool {
-    let pid = os_fork()
-    if pid < 0 { fatal("cannot start REPL parser") }
-    if pid == 0 {
-        sc_source(p, s)
-        exit(0)
-    }
-    var status = 0
-    var result = os_wait(pid, &status)
-    while result == -4 { result = os_wait(pid, &status) }
-    if result != pid || (status != 0 && status != 256) { fatal("REPL parser stopped unexpectedly") }
-    return status == 0
 }
 
 // sc_bind has retained file-level names and their slots. Keep the import
@@ -89,16 +77,21 @@ fn sc_keep_imports(a: *Arena, p: *Script, previous: *ScriptFile) {
     }
 }
 
-fn sc_repl(a: *Arena, argv: **u8) -> i64 {
-    let tty = os_ioctl(0, 0x5401, alloc(a, 64)) == 0
-    if tty { put(2, "Jihoop Script  ·  :help for help, :quit to exit\n") }
+fn sc_session(a: *Arena, env: **u8) -> *Script {
     let p = new_script(a)
-    let m = script_vm.machine(a, 1, argv + 1)
-    p.project = project_for(a, m.env, null, false, null)
+    p.project = project_for(a, env, null, false, null)
     p.owner = p.project.root
+    p.repl = true
+    p
+}
+
+fn sc_repl(a: *Arena, argv: **u8) -> i64 {
+    let tty = is_terminal(0)
+    if tty { put(2, "Jihoop Script  ·  :help for help, :quit to exit\n") }
+    let m = script_vm.machine(a, 1, argv + 1)
+    let p = sc_session(a, m.env)
     sc_emit(p, p.tok, SC_END, 0)
     script_vm.evaluate(m, p.code.data as *i64, p.pool.data, 0, p.scope.slots, sc_no_native);
-    p.repl = true
     let temp = arena()
     p.mem = temp
     while !m.stopped {
@@ -108,7 +101,7 @@ fn sc_repl(a: *Arena, argv: **u8) -> i64 {
         if line[0] == 0 { continue }
         if equal(line, ":help") {
             println("Enter an expression, let/var binding, fn declaration or .jhps import.")
-            println("Try import \"@std/statistics.jhps\" { mean } then mean([1, 2, 3]). Use :quit or Ctrl+D to exit.")
+            println("Try import \"@std/statistics.jhps\" { mean } then mean([1, 2, 3]). Use :quit to exit.")
             continue
         }
         let s = sc_memory(temp, "<repl>", line)

@@ -12,7 +12,7 @@ from the first line, try expressions in a REPL, import functions written in
 
 ## Install
 
-With [jpm](https://github.com/jihoop-lang/jpm), run
+On Linux with [jpm](https://github.com/jihoop-lang/jpm), run
 `jpm install jihoop-script --tag v0.1.0`. The [release recipe](release.jbuild)
 ships the compiler, its matching libraries and the offline manual.
 Use `--source` to build the same version locally with jbuild.
@@ -31,7 +31,15 @@ jihoop-script doc script
 The example prints `45`. Use `jihoop-script repl` to keep variables across
 lines. To choose another prefix, download [install.sh](https://jihoop-lang.github.io/jihoop-script/install.sh)
 and run `sh install.sh --prefix "$HOME/tools"`. The [manual downloads](https://jihoop-lang.github.io/jihoop-script/#install)
-include a WASI Preview 1 build. Keep `bin/`, `lib/` and `docs/` together.
+include native builds for Apple Silicon macOS and Windows x64, plus a
+WASI Preview 1 module. Extract the archive, keep `bin/`, `lib/` and `docs/`
+together and add `bin/` to `PATH` for native execution. Windows uses
+`bin/jihoop-script.exe`.
+
+The REPL, native Jihoop imports and standalone programs work on all four
+native targets. Use `host_target()` in a script to identify its runtime.
+Unix socket operations require Linux. WASI runs pure scripts and can
+cross-compile scripts with native imports.
 
 ## Try a script
 
@@ -52,7 +60,7 @@ and [native calls](examples/script/native.jhps). Existing scripts use
 ## Build from source
 
 Use [jbuild](https://github.com/jihoop-lang/jbuild) on Linux x86-64 or AArch64 with Git, gzip and standard shell utilities.
-The first build fetches the [Jihoop 0.13.0 sources](compiler/jihoop.lock).
+The first build fetches the [pinned Jihoop sources](compiler/jihoop.lock).
 The build uses the seed in that checkout even if an older compiler is on
 `PATH`. Set `JIHOOP` to choose a compatible compiler explicitly. Later builds
 can use the cached sources offline.
@@ -62,7 +70,14 @@ jbuild build
 out/jihoop-script examples/script/pipeline.jhps
 jbuild test
 jbuild build wasm
+jbuild build desktop
 ```
+
+`jbuild build desktop` puts `jihoop-script-aarch64-macos` and
+`jihoop-script-x86_64-windows.exe` in `out/bin/` next to the host compiler.
+`jbuild build dist` builds all five targets. To cross-compile a script,
+use `jihoop-script build --target x86_64-windows demo.jhps -o demo.exe`.
+See [target names and aliases](docs/script.md#check-and-build).
 
 Use `jbuild test --list` to see every case and its location in the [test plan](build.jbuild).
 Read the setup and expectations with `jbuild test --show language/argv`.
@@ -71,7 +86,10 @@ Run `jbuild test language/argv` for just that case or `jbuild test language` for
 `jbuild test` runs [CLI and REPL checks](tests/cli.jtest), exercises
 [the language](tests/language.jtest) with an empty `PATH` and tests imports
 against a local Git repository.
-`jbuild test cross` checks Linux and WASI builds with Node and QEMU.
+`jbuild test platforms` checks native execution and every target alias.
+`jbuild test cross` compares images from Linux and WASI compilers using
+QEMU and Node. The Pages workflow tests both desktop downloads on their
+respective operating systems.
 `jbuild build site` writes the same Markdown and examples to a local preview
 directory. See [website tests](site/README.md).
 

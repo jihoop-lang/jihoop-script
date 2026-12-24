@@ -4,7 +4,13 @@
 `sum(range(10))`을 입력해 보세요. 브라우저에서는 [플레이그라운드](https://jihoop-lang.github.io/jihoop-script/#playground)에서
 실행 인자와 표준 입력을 바꿀 수 있습니다.
 
-jpm을 쓴다면 `jpm install jihoop-script --tag v0.1.0`으로 컴파일러와
+Apple Silicon macOS와 Windows x64에서는 운영체제에 맞는
+[파일](https://jihoop-lang.github.io/jihoop-script/#install)을 받아 압축을 푸세요.
+`bin/`, `lib/`, `docs/`를 함께 두고 `bin/`을 `PATH`에 추가합니다. Windows의 실행
+파일은 `jihoop-script.exe`입니다. 독립 실행 파일을 만들 때는
+[빌드 대상 이름](script.md#검사와-빌드)을 참고하세요.
+
+리눅스에서 jpm을 쓴다면 `jpm install jihoop-script --tag v0.1.0`으로 컴파일러와
 라이브러리, 오프라인 설명서를 설치합니다. jbuild로 직접 빌드하려면
 `--source`를 붙이세요.
 
@@ -14,7 +20,8 @@ jpm을 쓴다면 `jpm install jihoop-script --tag v0.1.0`으로 컴파일러와
 - [모듈과 실행 환경](api.md)에서 표준 모듈, 가상 머신과 소스 코드를 찾을 수 있습니다.
 
 `jihoop-script doc script`로 안내서를 열고 `jihoop-script search CSV`로 검색합니다.
-한국어 문서를 읽으려면 리눅스에서 아래와 같이 문서 경로를 지정하세요.
+한국어 문서를 읽으려면 `JIHOOP_DOCS`를 설치 폴더의 `docs/ko`로 설정하세요.
+예를 들어 리눅스에서는 다음 명령을 사용합니다.
 
 ```sh
 export JIHOOP_DOCS="$(dirname "$(readlink -f "$(command -v jihoop-script)")")/../docs/ko"

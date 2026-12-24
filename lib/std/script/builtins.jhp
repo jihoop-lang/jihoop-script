@@ -1,3 +1,6 @@
+import libjihoop.target { target_info }
+import std.path { root_length }
+
 fn print_values(m: *Machine, fd: i64, args: *Value, n: i64, newline: bool) {
     let b = buffer(m.heap)
     var i = 0
@@ -385,6 +388,11 @@ fn call_builtin(m: *Machine, start: i64, op: bi.Operation, args: *Value, n: i64)
             }
             if !expect(m, a, S_STR) || !expect(m, args[1], kind) { return }
             write_file(m, a.obj, args[1].obj)
+        }
+        bi.HostTarget => string(m, target_info(HOST_TARGET).name)
+        bi.PathRoot => {
+            if !expect(m, a, S_STR) || !c_string(m, a.obj) { return }
+            text(m, a.obj.data, root_length(a.obj.data))
         }
         bi.Cwd => working_directory(m)
         bi.ListDir => directory_call(m, a, n, false)

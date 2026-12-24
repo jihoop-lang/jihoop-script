@@ -1,0 +1,9 @@
+import libjihoop.platform { os_read }
+import std.terminal as tty
+
+// A console read of four UTF-8 bytes requests one Unicode scalar.
+// Keep redirected stdin byte-oriented, as on Unix.
+pub fn input_unit(buf: *u8) -> i64 {
+    if tty.is_terminal(0) { return tty.read_input(0, buf, 4) }
+    os_read(0, buf, 1)
+}

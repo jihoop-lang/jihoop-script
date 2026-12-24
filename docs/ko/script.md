@@ -4,8 +4,8 @@ Jihoop Script는 자동화와 데이터 처리를 위한 동적 타입 언어입
 첫 줄부터 실행하며 `.jhp` 파일의 공개 함수를 호출할 수 있습니다. 컴파일러와
 런타임 모두 Jihoop으로 작성했습니다. [설치 안내](https://jihoop-lang.github.io/jihoop-script/#install)를 따라
 `jihoop-script`를 설치하세요. 소스에서 시작한다면 저장소 최상위에서 `jbuild build`를 실행하고
-`export PATH="$PWD/out:$PATH"`로 명령을 등록하세요. 기본 빌드는 Jihoop 0.13.0과
-해당 버전의 표준 라이브러리를 사용합니다. `examples/` 아래의 파일은 이 저장소에서
+`export PATH="$PWD/out:$PATH"`로 명령을 등록하세요. 기본 빌드는 `compiler/jihoop.lock`에
+기록된 Jihoop과 해당 버전의 표준 라이브러리를 사용합니다. `examples/` 아래의 파일은 이 저장소에서
 찾을 수 있습니다.
 
 [테스트 계획](../../build.jbuild)에 등록된 검사와 파일 위치는 `jbuild test --list`로 확인합니다.
@@ -39,10 +39,10 @@ jihoop-script repl
 ```
 
 [플레이그라운드](https://jihoop-lang.github.io/jihoop-script/?example=script/pipeline.jhps#playground)에서도
-같은 예제를 실행해 볼 수 있습니다. 리눅스의 대화형 환경인 REPL은 앞서 정의한
+같은 예제를 실행해 볼 수 있습니다. 리눅스와 macOS, Windows의 REPL은 앞서 정의한
 변수와 함수를 기억합니다. `let n = 6`을 입력하고 다음 줄에 `n * 7`을 입력하면
-`42`가 나옵니다. 블록은 여러 줄에 걸쳐 입력할 수 있습니다. `:quit`이나
-Ctrl+D로 종료합니다. 같은 세션에서 스크립트 모듈을 가져와 함수를
+`42`가 나옵니다. 블록은 여러 줄에 걸쳐 입력할 수 있습니다. `:quit`으로
+종료합니다. 같은 세션에서 스크립트 모듈을 가져와 함수를
 호출해 보세요.
 
 ```text
@@ -67,7 +67,7 @@ jihoop-script examples/script/count.jhps red blue red
 
 직접 실행할 때는 프로그램 뒤의 옵션도 모두 `args`에 들어갑니다. 인자 앞의
 `--`는 생략할 수 있습니다. `run`을 명시하면 인자 앞에 `--`를 쓰세요.
-리눅스에서 `jihoop-script`이 PATH에 있다면 실행 권한을 준 파일 첫 줄에
+리눅스와 macOS에서 `jihoop-script`가 PATH에 있다면 실행 권한을 준 파일 첫 줄에
 `#!/usr/bin/env jihoop-script`을 쓸 수 있습니다.
 
 `check`, `run`, `build`는 모두 `-c CODE`와 `-`를 지원합니다. 두 모드에서
@@ -489,6 +489,11 @@ printf '%s\n' '{"quantity":12}' 'bad' '{"quantity":30}' | jihoop-script run exam
 
 ## 파일과 JSON, 프로세스
 
+네이티브 환경은 리눅스 x86-64와 AArch64, Apple Silicon macOS, Windows x64입니다.
+`host_target()`은 현재 실행 중인 프로그램의 [빌드 대상 이름](#검사와-빌드)을
+반환합니다. 다른 환경에서 교차 컴파일한 독립 실행 파일과 WASI 모듈에서도
+같이 동작합니다.
+
 `print`와 `println`은 인자를 공백으로 구분해 출력합니다. `input(prompt)`는
 한 줄을 읽고 입력이 끝나면 `null`을 반환합니다. 안내 문구는 생략할 수 있습니다.
 `eprint`와 `eprintln`은 표준 오류로 출력합니다.
@@ -520,21 +525,22 @@ println(json_stringify({"total": total}))  // {"total":42}
   바이트열을 그대로 출력합니다. `print(data)`는 이스케이프가 든 리터럴을 출력합니다.
 - `exists(path)`, `is_file(path)`, `is_dir(path)`, `is_link(path)`로 경로를
   검사합니다. `is_link`만 심볼릭 링크 자체를 검사합니다. `file_size(path)`는
-  일반 파일의 바이트 수를 반환합니다. 리눅스의 `cwd()`는 현재 디렉터리를,
+  일반 파일의 바이트 수를 반환합니다. 네이티브 환경에서 `cwd()`는 현재 디렉터리를,
   `listdir(path)`는 숨김 파일을 포함한 항목의 이름을 반환합니다. 경로를
   생략하면 현재 디렉터리를 사용합니다. 항상 같은 순서로 읽으려면
   `sorted(listdir(path))`를 쓰세요. `mkdir(path)`는 디렉터리 하나를 만듭니다.
-- 리눅스에서 `tempdir(parent)`는 지정한 위치에 소유자 전용 임시 디렉터리를
+- 네이티브 환경에서 `tempdir(parent)`는 지정한 위치에 새 임시 디렉터리를
   만들고 경로를 반환합니다. 기본 위치는 현재 디렉터리입니다. 사용 후에는
   `unlink(path)`로 파일이나 심볼릭 링크를 지우고 `rmdir(path)`로 빈 디렉터리를
   지우세요. 자동으로 삭제되지는 않습니다.
 - JSON에서는 문자열, 숫자, 불리언, `null`, 리스트와 문자열 키를 가진 객체를
   다룹니다. 정수는 `i64` 범위에 있어야 합니다. 소수나 지수 표기는 `float`로
   읽습니다. 직렬화한 숫자를 다시 읽으면 같은 값이 됩니다.
-- 리눅스에서는 `time_ns()`로 유닉스 기준 시각부터 지난 시간을 나노초 단위의
+- 네이티브 환경에서는 `time_ns()`로 유닉스 기준 시각부터 지난 시간을 나노초 단위의
   정수로 구합니다. 경과 시간을 재려면 `monotonic_ns()`의 차이를 구하세요.
   `sleep_ms(ms)`로 0에서 2,147,483,647밀리초까지 기다릴 수 있습니다.
-- 리눅스에서 `env(name, fallback)`은 환경 변수를 읽습니다. 기본값은 `null`입니다.
+- 네이티브 환경에서 `env(name, fallback)`은 환경 변수를 읽습니다. 기본값은
+  `null`입니다. Windows에서는 변수 이름의 영문 대소문자를 구분하지 않습니다.
   `env()`는 전체 환경 변수를 복사한 딕셔너리를 반환합니다. 복사본을 수정해
   하위 프로세스에 전달할 수 있습니다.
   `run(["program", "arg"])`은 프로그램에 인자 목록을 직접 전달합니다. 결과는
@@ -543,13 +549,15 @@ println(json_stringify({"total": total}))  // {"total":42}
   같은 옵션 딕셔너리의 `input`은 표준 입력에 전달할 문자열이나 바이트열,
   `cwd`는 하위 프로세스의 작업 디렉터리, `env`는 `PATH`를 포함한 전체 환경을
   지정합니다. 생략한 옵션은 부모의 설정을 따릅니다.
-  `run(["cat"], {"input": "hello"}).stdout`은 `"hello"`를 반환합니다.
+  Windows에서는 `PATH`를 세미콜론으로 구분하며 `.exe`를 생략할 수 있습니다.
+  프로그램을 찾지 못하면 종료 코드 127, 작업 디렉터리가 잘못되면 126을
+  반환합니다. `cat`이 있는 환경에서 `run(["cat"], {"input": "hello"}).stdout`은
+  `"hello"`를 반환합니다.
   옵션에 `"timeout_ms": 5000`을 넣으면 5초까지만 기다립니다. 기본으로는
   제한이 없습니다. 제한 시간은 1에서 2,147,483,647밀리초까지입니다.
-  시간이 지나면 `run`이 직접 실행한 자식 프로세스를 종료하고 종료를 확인한
-  뒤 `catch`로 처리할 수 있는 오류를 냅니다. 자식이 따로 실행한 프로세스는
-  계속 실행될 수 있습니다.
-- 리눅스에서 대화형 프로그램을 실행하는 `spawn_process(argv, options)`는 자식
+  시간이 지나면 `run`이 프로세스 그룹(Windows에서는 작업 개체)을 종료하고
+  직접 실행한 자식의 종료를 확인한 뒤 `catch`로 처리할 수 있는 오류를 냅니다.
+- 네이티브 환경에서 대화형 프로그램을 실행하는 `spawn_process(argv, options)`는 자식
   PID를 즉시 반환합니다. `env`와 `cwd`는 위와 같습니다. `stdin_fd`,
   `stdout_fd`, `stderr_fd`를 지정하지 않으면 표준 스트림을 상속합니다.
   부모 쪽 디스크립터는 그대로 열려 있습니다. `wait_process(pid, timeout_ms)`는
@@ -557,10 +565,12 @@ println(json_stringify({"total": total}))  // {"total":42}
   생략하면 종료까지 기다립니다. 0에서 2,147,483,647밀리초까지 지정할 수
   있고 시간 안에 종료되지 않으면 `null`을 반환합니다. `stop_process(pid, grace_ms=0)`는
   직접 실행한 자식이 아직 실행 중이면 강제 종료하고 종료 코드를 받습니다.
-  양수로 유예 시간을 주면 SIGTERM을 먼저 보낸 뒤 그 시간(밀리초)까지
-  기다리고 계속 실행 중인 경우에만 SIGKILL을 보냅니다.
+  리눅스와 macOS에서는 양수로 유예 시간을 주면 SIGTERM을 먼저 보낸 뒤
+  그 시간(밀리초)까지 기다리고 계속 실행 중인 경우에만 SIGKILL을 보냅니다.
+  Windows에서는 프로세스를 즉시 종료합니다.
   종료 코드를 받은 자식은 다시 기다리거나 종료할 수 없습니다.
-- `socket_pair()`는 연결된 리눅스 유닉스 스트림 디스크립터 두 개를 반환합니다.
+- `socket_pair()`는 연결된 유닉스 스트림 디스크립터 두 개를 반환합니다.
+  소켓 함수와 `fd_close`는 리눅스 전용입니다.
   `unix_connect(path)`로 파일 시스템 소켓에 연결합니다. `socket_send(fd, data, pass_fd)`는
   바이트열 전체를 보냅니다. 선택 인자 `pass_fd`를 주면 첫 바이트와 함께
   디스크립터 사본을 보냅니다. `socket_receive(fd, count, timeout_ms)`의 부분 읽기,
@@ -569,14 +579,14 @@ println(json_stringify({"total": total}))  // {"total":42}
   반환합니다. 받은 디스크립터는 `fd_close(fd)`로 닫으세요. 기본적으로 exec 시
   닫힙니다. 예를 들어 소켓 쌍의 한쪽을 `stdin_fd`와 `stdout_fd`로 함께 넘긴 뒤
   부모에서 그쪽을 닫고 다른 쪽으로 양방향 통신을 할 수 있습니다.
-- `terminal_raw(fd)`는 리눅스 터미널 한 개의 설정을 저장하고 raw 모드로
+- `terminal_raw(fd)`는 네이티브 터미널 한 개의 설정을 저장하고 raw 모드로
   전환합니다. 다시 전환하기 전에 `terminal_restore()`로 복구하세요. 스크립트나
   REPL 입력 한 건이 끝날 때 오류나 `exit`로 종료해도 터미널 설정을 복구하고
   소유한 디스크립터를 닫으며 `spawn_process`로 직접 실행한 자식을 종료하고
   회수합니다.
 - `read_fd(fd, count, timeout_ms = null)`는 열린 파일 디스크립터에서 최대
   `count`바이트를 읽습니다. 더 적게 읽을 수 있으며 빈 바이트열은 파일 끝을 뜻합니다.
-  `count`는 1에서 1,073,741,823까지입니다. 리눅스에서 대기 시간을 0에서
+  `count`는 1에서 1,073,741,823까지입니다. 네이티브 환경에서 대기 시간을 0에서
   2,147,483,647밀리초로 지정하면 시간 안에 읽을 수 없을 때 `null`을 반환합니다.
   0은 즉시 확인합니다. `write_fd(fd, data)`는 주어진 바이트열을 모두 씁니다.
   두 함수 모두 파일 디스크립터를 닫지 않으므로 호출자가 닫아야 합니다.
@@ -584,19 +594,19 @@ println(json_stringify({"total": total}))  // {"total":42}
   `read_exact(fd, count, timeout_ms=null)`로 읽습니다. 길이가 0이어도 되고
   여러 번에 걸쳐 읽을 때도 전체에 시간 제한 하나를 적용합니다. 시간 초과나
   이른 파일 끝은 오류이며 이미 읽은 데이터는 소비된 상태입니다.
-- `http_get(url)`은 리눅스의 `PATH`에서 `curl`을 찾아 HTTP 또는 HTTPS로 텍스트를
+- `http_get(url)`은 네이티브 환경의 `PATH`에서 `curl`을 찾아 HTTP 또는 HTTPS로 텍스트를
   가져옵니다. 다른 기능에는 curl이 필요하지 않습니다. JSON 응답은
   `http_get(url) |> json_parse()`로 읽을 수 있습니다.
 - WASI는 미리 열어 둔 디렉터리를 사용합니다. `cwd()`는 `"."`을 반환하고
   `env(name, fallback)`은 기본값, `env()`는 빈 딕셔너리를 반환합니다.
-  하위 프로세스와 디렉터리 관리 기능은 지원하지
-  않습니다. 리눅스에서는 사용자의 권한으로
-  스크립트를 실행하므로 신뢰하는 코드만 실행하세요.
+  하위 프로세스, 시계, 디렉터리 관리와 터미널 모드 설정에는 네이티브 환경이
+  필요합니다. 네이티브 환경에서는 사용자의 권한으로 스크립트를 실행하므로
+  신뢰하는 코드만 실행하세요.
 
 ## 명령 실행 검사
 
-리눅스 명령줄 테스트에는 [@std/testing.jhps](../../lib/std/testing.jhps)의
-`run_checked`를 사용하세요. 예를 들어
+네이티브 명령줄 테스트에는 [@std/testing.jhps](../../lib/std/testing.jhps)의
+`run_checked`를 사용하세요. 예를 들어 `cat`이 있는 환경에서
 `run_checked(["cat"], {"input": "ok"}, stdout="ok", diagnostic="")`는 종료 코드 0,
 표준 출력 `ok`, 빈 표준 오류를 확인합니다. 두 번째 인자는 생략할 수 있으며
 `run`에 그대로 전달합니다. 결과는 `run`과 같은 딕셔너리입니다.
@@ -673,18 +683,23 @@ println(opts.file, opts.top, opts.json)
 
 ## 경로와 파일 검색
 
-`import "@std/path.jhps" as path`로 [POSIX 경로 모듈](../../lib/std/path.jhps)을
+`import "@std/path.jhps" as path`로 [경로 모듈](../../lib/std/path.jhps)을
 가져옵니다. `path.join("data", "2026", "sales.csv")`는
-`"data/2026/sales.csv"`를 반환합니다. `/`로 시작하는 부분이 나오면 거기서
-다시 시작합니다. `path.normalize`는 심볼릭 링크를 읽지 않고 `.`, `..`과
-중복된 슬래시를 정리합니다.
+`"data/2026/sales.csv"`를 반환합니다. 절대 경로가 나오면 거기서 다시
+시작합니다. `path.normalize`는 심볼릭 링크를 읽지 않고 `.`, `..`과 중복된
+슬래시를 정리합니다. Windows에서는 역슬래시도 받아 `/`로 바꾸며 드라이브와
+UNC 공유 루트를 유지합니다. `path_root(path)`는 `/`, `C:/`, `//server/share` 같은
+루트 부분을 반환합니다. 상대 경로에서는 빈 문자열을 반환합니다.
 
 - `path.dirname`, `path.basename`, `path.stem`, `path.suffix`로 경로의 각
   부분을 구합니다. `path.splitext("a/b.csv")`는 `["a/b", ".csv"]`를 반환합니다.
-  `path.is_absolute`는 맨 앞의 슬래시를 확인합니다. `path.absolute`와
-  `path.relative(target, start=".")`는 상대 경로를 입력하면 리눅스의 현재
-  작업 디렉터리를 기준으로 해석합니다.
-- 리눅스의 `path.files("src")`는 숨김 파일을 포함한 일반 파일의 경로를
+  `path.is_absolute`는 루트가 있는지 확인합니다. `path.absolute`와
+  `path.relative(target, start=".")`는 상대 경로를 네이티브 환경의 현재 작업
+  디렉터리를 기준으로 해석합니다. Windows에서 루트가 다르면 한 경로를
+  다른 경로에 대한 상대 경로로 나타낼 수 없습니다.
+- `path.makedirs("reports/2026")`은 필요한 상위 디렉터리까지 만듭니다.
+  이미 있는 디렉터리는 유지하며 같은 이름의 파일이 있으면 오류를 냅니다.
+- 네이티브 환경의 `path.files("src")`는 숨김 파일을 포함한 일반 파일의 경로를
   반환합니다. 이름순으로 각 디렉터리의 내부까지 살핀 뒤 다음 항목으로
   넘어갑니다. 한 단계만 보려면 `recursive=false`, 일반 파일로 이어지는 링크도
   포함하려면 `file_links=true`를 사용합니다. 아래에서 만난 디렉터리 링크는
@@ -743,7 +758,7 @@ println(dt.isoformat(start + 90 * 60, offset=540))
   합니다. 지역 이름으로 지정하는 시간대, 서머타임, 소수 초, 윤초는 지원하지 않습니다.
 - `weekday(year, month, day)`는 월요일(0)부터 일요일(6)까지입니다.
   `is_leap_year(year)`와 `days_in_month(year, month)`는 그레고리력 규칙을
-  따릅니다. `now()`는 리눅스 시스템 시계를 읽습니다. 나머지 함수는 브라우저에서도
+  따릅니다. `now()`는 네이티브 환경의 시스템 시계를 읽습니다. 나머지 함수는 브라우저에서도
   실행할 수 있습니다.
 
 ## CSV 읽기와 쓰기
@@ -902,11 +917,25 @@ println(numbers |> filter(even) |> map(square) |> sum())
 
 ## 검사와 빌드
 
+`build --target` 뒤에는 대상 이름이나 짧은 이름을 씁니다. 생략하면 현재 환경에서
+실행할 파일을 만듭니다. 소스 파일을 지정한 경우 확장자를 포함한 출력 파일 이름을
+`-o`로 지정하세요. 매니페스트로 빌드할 때는 `.exe`나 `.wasm`이 자동으로 붙습니다.
+
+| 대상 이름 | 짧은 이름 | 출력 형식 |
+| --- | --- | --- |
+| `x86_64-linux` | `x86_64` | 리눅스 x86-64 ELF |
+| `aarch64-linux` | `aarch64` | 리눅스 AArch64 ELF |
+| `aarch64-macos` | `macos` | Apple Silicon Mach-O |
+| `x86_64-windows` | `windows` | Windows x64 PE |
+| `wasm32-wasi` | `wasm32` | WASI Preview 1 |
+
 ```sh
 mkdir -p out
 jihoop-script build examples/script/count.jhps -o out/count
 out/count red blue red
-jihoop-script build --target wasm32 examples/script/pipeline.jhps -o out/pipeline.wasm
+jihoop-script build --target aarch64-macos examples/script/native.jhps -o out/native-mac
+jihoop-script build --target x86_64-windows examples/script/native.jhps -o out/native.exe
+jihoop-script build --target wasm32-wasi examples/script/pipeline.jhps -o out/pipeline.wasm
 node scripts/wasi.cjs out/pipeline.wasm
 ```
 
@@ -917,9 +946,9 @@ node scripts/wasi.cjs out/pipeline.wasm
 `run`은 스크립트를 바이트코드로 컴파일해 내장
 [가상 머신](../../lib/std/script.jhp)에서 실행합니다. 런타임은 순환 참조를 포함해
 더 이상 접근할 수 없는 객체를 회수합니다. `build`는 같은 바이트코드와
-런타임을 하나의 리눅스 실행 파일이나 WASI 모듈에 담습니다. 결과물을 실행할
+런타임을 하나의 네이티브 실행 파일이나 WASI 모듈에 담습니다. 결과물을 실행할
 때는 컴파일러, 소스 파일, Python이 필요하지 않습니다. 빌드하거나 `.jhp`
 함수를 호출할 때는 컴파일러와 함께 설치한 `@std` 소스가 필요합니다.
 독립 실행 파일은 바이트코드를 실행하기 전에 내장 함수의 순서와 시그니처를 확인합니다.
-리눅스에서는 `.jhp`를 가져오는 스크립트를 네이티브로 빌드해 실행합니다.
+리눅스와 macOS, Windows에서는 `.jhp`를 가져오는 스크립트를 네이티브로 빌드해 실행합니다.
 WASI에서는 먼저 빌드한 다음 결과 모듈을 실행하세요.

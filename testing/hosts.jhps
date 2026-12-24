@@ -12,14 +12,14 @@ let qemu = if "/" in runner { path.absolute(runner) } else { runner }
 let wasi = [env("NODE", "node"), "scripts/wasi.cjs"]
 let options = {"cwd": work, "timeout_ms": 60000}
 
-pub fn compiler(machine, argv) {
+pub fn compiler(machine, argv, input = null) {
     if machine == "wasm32" {
         return run_checked(wasi + ["--dir", work, "out/jihoop-script.wasm"] + argv,
                            {"timeout_ms": 60000}).stdout
     }
     let command = if machine == host { [tools + "jihoop-script"] }
                   else { [qemu, tools + "jihoop-script-" + other] }
-    run_checked(command + argv, options).stdout
+    run_checked(command + argv, if input == null { options } else { options | {"input": input} }).stdout
 }
 
 // Compare the nine images per example, then execute each of the three

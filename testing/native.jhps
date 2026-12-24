@@ -1,0 +1,107 @@
+// Run the same fixture against the locally built compiler and the
+// cross-built native archives on macOS and Windows.
+import "@std/path.jhps" as path
+import "@std/testing.jhps" { run_checked, with_cleanup, with_tempdir }
+
+let compiler = path.absolute(args[0])
+let target = host_target()
+let windows = target == "x86_64-windows"
+if len(args) > 1 { assert(target == args[1]) }
+assert(path.is_absolute(compiler) && path.is_absolute(cwd()))
+if windows {
+    assert(path.normalize("C:\\한글\\..\\..\\file") == "C:/file")
+    assert(path.dirname("C:\\folder") == "C:/")
+    assert(path.basename("C:\\folder\\file") == "file")
+    assert(path.normalize("\\\\server\\share\\..\\file") == "//server/share/file")
+    assert(path.relative("C:/a/file", "c:/a") == "file")
+    assert(try { path.relative("C:/a", "D:/a"); false } catch e { "roots" in e.message })
+} else {
+    assert(path_root("C:/file") == "" && path.basename("a\\b") == "a\\b")
+}
+if windows || target == "aarch64-macos" {
+    assert(try { socket_pair(); false } catch e { "require Linux" in e.message })
+}
+
+fn exercise(dir) {
+    let input = "{dir}/한글 자료.txt"
+    write_text(input, "a\r\n나\n")
+    assert(list(lines(input)) == ["a", "나"])
+    assert(path.glob("*.txt", dir) == [input])
+    with_cleanup(fn(defer) {
+        let nested = "{dir}/한 글/sub"
+        path.makedirs(nested)
+        defer(rmdir, path.dirname(nested))
+        defer(rmdir, nested)
+        path.makedirs(nested)
+        assert(is_dir(nested))
+        assert(try { path.makedirs(input); false } catch e { "cannot create" in e.message })
+        assert(try { path.makedirs(""); false } catch e { "directory path" in e.message })
+    })
+    let start = monotonic_ns()
+    sleep_ms(2)
+    assert(time_ns() > 0 && monotonic_ns() > start)
+
+    let literal = ["한글", "", "a b", "un\\quoted", "trail \\", 'a"b', "a;b & $x"]
+    let proc = [compiler, "-c", "println(json_stringify(args))", ...literal]
+    let result = run_checked(proc, {"cwd": dir})
+    assert(json_parse(result.stdout) == literal)
+    let data = b"\0\xffa" * 30000
+    run_checked([compiler, "-c", "write_stdout(read_stdin())"],
+                {"input": data, "binary": true, "timeout_ms": 30000}, stdout=data, diagnostic="")
+    let env_key = if windows { "script_value" } else { "SCRIPT_VALUE" }
+    let child = 'println(env(args[0]), input(), input(), read_text(args[1]).trim())'
+    run_checked([compiler, "-c", child, env_key, path.basename(input)],
+                {"input": "hello\r\n", "env": {"SCRIPT_VALUE": "지후"}, "cwd": dir},
+                stdout="지후 hello null a\r\n나\n", diagnostic="")
+    run_checked(["no-such-jihoop-script-command"], {"env": {}}, 127, "", "cannot execute")
+    run_checked([compiler, "--version"], {"cwd": input}, 126, "", "cannot change working directory")
+    let pid = spawn_process([compiler, "-c", "exit(17)"])
+    assert(wait_process(pid, 30000) == 17)
+    assert(try { wait_process(pid); false } catch e { "reaped" in e.message })
+    let sleeper = [compiler, "-c", "sleep_ms(30000)"]
+    let waiting = spawn_process(sleeper)
+    assert(wait_process(waiting, 0) == null && stop_process(waiting) == 137)
+    assert(try { run(sleeper, {"timeout_ms": 50}); false } catch e { "timed out" in e.message })
+
+    // The parser probe must retain signatures and namespace aliases, even
+    // when the imported source has been removed. It never replays effects.
+    write_text("{dir}/state.jhps", 'println("init"); pub fn plus(x, y=1) { x + y }')
+    let session = `import "state.jhps" as state
+unlink("state.jhps")
+var 값 = 1
+fn add(step=1) {
+    값 += step
+    값
+}
+add(step=2)
+let retry =
+let retry = 1/0
+let retry = state.plus(x=값)
+state.plus(bad=1)
+retry
+println(input())
+입력
+add()
+:quit
+`
+    let repl = run_checked([compiler, "repl"], {"cwd": dir, "input": session}, 0,
+                           "init\n3\n4\n입력\n4\n", "expected an expression")
+    assert("division by zero" in repl.stderr && "unknown argument bad" in repl.stderr)
+
+    let source = "{dir}/client script.jhps"
+    let binary = "{dir}/client program" + (if windows { ".exe" } else { "" })
+    write_text("{dir}/함수.jhp", `pub fn twice(n: i64) -> i64 { n * 2 }`)
+    write_text(source, `import "함수.jhp" { twice }
+println(host_target(), twice(21), args[0])
+exit(9)`)
+    let expected = "{target} 42 한 글\n"
+    run_checked([compiler, "check", "--offline", source], stdout="", diagnostic="")
+    run_checked([compiler, "run", "--offline", source, "--", "한 글"], null, 9, expected, "")
+    run_checked([compiler, "build", "--offline", "-O3", source, "-o", binary], stdout="", diagnostic="")
+    unlink(source)
+    unlink("{dir}/함수.jhp")
+    run_checked([binary, "한 글"], null, 9, expected, "")
+}
+
+with_tempdir(exercise, cwd())
+println("native Script ok")

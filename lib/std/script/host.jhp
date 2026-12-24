@@ -1,47 +1,33 @@
-import std.terminal { wait_input }
 import std.terminal as tty
-import libjihoop.socket as unix
 import std.directory { open_dir, next_file, close_dir }
-import "@libjihoop/numbers.jhp" {
-    LINUX_NR_EXECVE, LINUX_NR_LSEEK, LINUX_NR_CHDIR, LINUX_NR_GETCWD,
-    LINUX_NR_UNLINKAT, LINUX_NR_CLOCK_GETTIME, LINUX_NR_WAIT4, LINUX_NR_PIDFD_OPEN, LINUX_NR_KILL,
-    LINUX_NR_FCNTL
-}
+import std.time as clock
+import std.process as proc
+import std.path as paths
+import std.env as variables
 
 include "resources.jhp"
-
-struct ScriptTime { seconds: i64, nanos: i64 }
+include "sockets.jhp"
 
 fn clock_ns(m: *Machine, id: i64) -> Value {
-    var t = zeroed(ScriptTime)
-    if syscall(LINUX_NR_CLOCK_GETTIME, id, &t) != 0 { return fail(m, "cannot read clock") }
-    if t.seconds < 0 || t.seconds > (FP_ABS - t.nanos) / 1000000000 {
-        return fail(m, "clock outside supported range")
-    }
-    return number(t.seconds * 1000000000 + t.nanos)
+    let ns = if id == 0 { clock.unix_ns() } else { clock.monotonic_ns() }
+    if ns < 0 { return fail(m, "cannot read clock") }
+    return number(ns)
 }
 
 fn delay_ms(m: *Machine, ms: i64) -> Value {
-    let start = clock_ns(m, 1).n
-    var left = ms
-    while left > 0 && !m.failed {
-        let status = os_poll(null, 0, left)
-        if status == 0 { break }
-        if status != -4 { return fail(m, "cannot sleep") }
-        left = ms - (clock_ns(m, 1).n - start) / 1000000
-    }
+    if clock.sleep_ms(ms) < 0 { return fail(m, "cannot sleep") }
     return none()
 }
 
 // A signal must not reset the caller's deadline.
 fn ready_to_read(m: *Machine, fd: i64, ms: i64) -> bool {
-    let start = os_millis()
+    let start = clock.millis()
     var left = ms
     while start >= 0 {
-        let ready = wait_input(fd, left)
+        let ready = tty.wait_input(fd, left)
         if ready >= 0 { return ready != 0 }
         if ready != -4 { break }
-        let now = os_millis()
+        let now = clock.millis()
         if now < 0 { break }
         left = ms - (now - start)
         if left <= 0 { return false }
@@ -50,19 +36,13 @@ fn ready_to_read(m: *Machine, fd: i64, ms: i64) -> bool {
     return false
 }
 
-fn exec_path(path: *u8, argv: **u8, env: **u8) {
-    syscall(LINUX_NR_EXECVE, path, argv, env);
-}
-
-fn rewind(fd: i64) -> bool { syscall(LINUX_NR_LSEEK, fd, 0, 0) == 0 }
-
+fn open_text(path: *u8) -> i64 { os_open_private(path) }
 fn create_text(path: *u8) -> i64 { os_create_private(path) }
 
 fn working_directory(m: *Machine) -> Value {
-    let data = alloc(m.heap, 4096)
-    let size = syscall(LINUX_NR_GETCWD, data, 4096)
-    if size <= 0 { return fail(m, "cannot get working directory") }
-    return owned_text(m, data, size - 1)
+    let path = paths.canonical(m.heap, ".")
+    if path == null { return fail(m, "cannot get working directory") }
+    return owned_text(m, path, length(path))
 }
 
 fn create_directory(m: *Machine, path: *u8) -> Value {
@@ -70,13 +50,13 @@ fn create_directory(m: *Machine, path: *u8) -> Value {
     return none()
 }
 
-// mkdirat creates the entry atomically with mode 0700. A name collision
-// never grants access to a pre-existing directory or follows a symlink.
+// Only a successful mkdir gives the caller a new directory. Never use
+// an existing directory or follow a link after a name collision.
 fn temporary_directory(m: *Machine, parent: *u8) -> Value {
     if parent[0] == 0 { return fail(m, "empty temporary directory parent") }
     let b = buffer(m.heap)
     append_string(b, parent)
-    if b.data[b.len - 1] != '/' { push(b, '/') }
+    if !paths.separator(b.data[b.len - 1]) { push(b, '/') }
     append_string(b, ".jhps-")
     append_int(b, os_id())
     push(b, '-')
@@ -94,8 +74,8 @@ fn temporary_directory(m: *Machine, parent: *u8) -> Value {
 }
 
 fn remove_entry(m: *Machine, path: *u8, dir: bool) -> Value {
-    let flags = if dir { 0x200 } else { 0 } // AT_REMOVEDIR
-    if syscall(LINUX_NR_UNLINKAT, -100, path, flags) != 0 {
+    let status = if dir { os_rmdir(path) } else { os_remove(path) }
+    if status != 0 {
         return fail(m, join(m.heap, "cannot remove ", path))
     }
     return none()
@@ -119,21 +99,10 @@ fn directory_entries(m: *Machine, path: *u8) -> Value {
     return result
 }
 
-fn env_lookup(env: **u8, key: *u8, size: i64) -> *u8 {
-    var i = 0
-    while env[i] != null {
-        let entry = env[i]
-        var j = 0
-        while j < size && entry[j] != 0 && key[j] == entry[j] { j += 1 }
-        if j == size && entry[j] == '=' { return entry + j + 1 }
-        i += 1
-    }
-    return null
-}
-
 fn environment(m: *Machine, key: *Object, fallback: Value) -> Value {
     if !c_string(m, key) { return none() }
-    let value = env_lookup(m.env, key.data, key.len)
+    if key.len > 0 && key.data[key.len - 1] == '=' { return fallback }
+    let value = variables.get(m.env, key.data)
     if value == null { return fallback }
     return string(m, value)
 }
@@ -157,22 +126,10 @@ fn environment_copy(m: *Machine) -> Value {
     return result
 }
 
-struct Process {
-    env: **u8
-    dir: *u8
-    input: *Object
-    fd: i64
-    out: i64
-    err: i64
-    binary: bool
-    timeout: i64
-}
+struct Process { cmd: proc.Command, input: *Object, binary: bool }
 
-fn process_options(m: *Machine, p: *Process, options: Value, spawn: bool) -> bool {
-    p.env = m.env
-    p.fd = -1
-    p.out = -1
-    p.err = -1
+fn process_options(m: *Machine, p: *Process, argv: **u8, options: Value, spawn: bool) -> bool {
+    p.cmd = proc.command(argv, m.env)
     if options.kind == S_NULL { return true }
     if !expect(m, options, S_DICT) { return false }
     let pairs = options.obj
@@ -184,13 +141,13 @@ fn process_options(m: *Machine, p: *Process, options: Value, spawn: bool) -> boo
         if !expect(m, key, S_STR) || !c_string(m, key.obj) { return false }
         if spawn && equal(key.obj.data, "stdin_fd") {
             if !descriptor(m, v) { return false }
-            p.fd = v.n
+            p.cmd.stdin = v.n
         } else if spawn && equal(key.obj.data, "stdout_fd") {
             if !descriptor(m, v) { return false }
-            p.out = v.n
+            p.cmd.stdout = v.n
         } else if spawn && equal(key.obj.data, "stderr_fd") {
             if !descriptor(m, v) { return false }
-            p.err = v.n
+            p.cmd.stderr = v.n
         } else if !spawn && equal(key.obj.data, "input") {
             if v.kind != S_BYTES && !expect(m, v, S_STR) { return false }
             p.input = v.obj
@@ -203,14 +160,14 @@ fn process_options(m: *Machine, p: *Process, options: Value, spawn: bool) -> boo
                 fail(m, "timeout_ms must be between 1 and 2147483647")
                 return false
             }
-            p.timeout = v.n
+            p.cmd.timeout_ms = v.n
         } else if equal(key.obj.data, "cwd") {
             if !expect(m, v, S_STR) || !c_string(m, v.obj) { return false }
-            p.dir = v.obj.data
+            p.cmd.cwd = v.obj.data
         } else if equal(key.obj.data, "env") {
             if !expect(m, v, S_DICT) { return false }
             let d = v.obj
-            p.env = alloc_array(*u8, m.heap, d.len / 2 + 1)
+            p.cmd.env = alloc_array(*u8, m.heap, d.len / 2 + 1)
             var j = 0
             while j < d.len {
                 let k = d.items[j]
@@ -223,7 +180,7 @@ fn process_options(m: *Machine, p: *Process, options: Value, spawn: bool) -> boo
                     fail(m, "invalid environment variable name");
                     return false
                 }
-                p.env[j / 2] = join(m.heap, k.obj.data, join(m.heap, "=", value.obj.data))
+                p.cmd.env[j / 2] = join(m.heap, k.obj.data, join(m.heap, "=", value.obj.data))
                 j += 2
             }
         } else {
@@ -235,139 +192,46 @@ fn process_options(m: *Machine, p: *Process, options: Value, spawn: bool) -> boo
     return true
 }
 
-fn child(m: *Machine, p: *Process, argv: **u8, out: i64, err: i64) {
-    close_readers(m, 0)
-    restore_readers(m, null, 0)
-    var frame = 0
-    while frame < m.depth {
-        if m.calls[frame].done < -1 { os_close(m.calls[frame].writer.fd) }
-        frame += 1
-    }
-    // Preserve all three source descriptors before redirecting any destination.
-    var sources = [p.fd, out, err]
-    var dst = 0
-    while dst < 3 {
-        if sources[dst] >= 0 && sources[dst] < 3 {
-            sources[dst] = syscall(LINUX_NR_FCNTL, sources[dst], 1030, 3) // F_DUPFD_CLOEXEC
-            if sources[dst] < 0 { exit(126) }
-        }
-        dst += 1
-    }
-    dst = 0
-    while dst < 3 {
-        if sources[dst] >= 0 && os_dup(sources[dst], dst) < 0 { exit(126) }
-        dst += 1
-    }
-    if p.dir != null && syscall(LINUX_NR_CHDIR, p.dir) != 0 {
-        put(2, "cannot change working directory\n")
-        exit(126)
-    }
-    let cmd = argv[0]
-    var i = 0
-    while cmd[i] != 0 && cmd[i] != '/' { i += 1 }
-    if cmd[i] == '/' {
-        exec_path(cmd, argv, p.env)
-    } else {
-        let path = env_lookup(p.env, "PATH", 4)
-        if path != null {
-            i = 0
-            while path[i] != 0 {
-                let start = i
-                while path[i] != 0 && path[i] != ':' { i += 1 }
-                if i > start {
-                    let dir = substring(m.heap, path + start, i - start)
-                    exec_path(join(m.heap, dir, join(m.heap, "/", cmd)), argv, p.env)
-                }
-                if path[i] != 0 { i += 1 }
-            }
+fn process_result(m: *Machine, code: i64, stdout: Value, stderr: Value) -> Value {
+    let result = container(m, S_DICT)
+    set_key(m, result.obj, string(m, "status"), number(code))
+    set_key(m, result.obj, string(m, "stdout"), stdout)
+    set_key(m, result.obj, string(m, "stderr"), stderr)
+    return result
+}
+
+// Keep the Script exit conventions when the OS rejects the launch.
+// A program that really exits 126 or 127 retains its own output.
+fn launch_error(m: *Machine, cmd: *proc.Command, kind: i64, status: i64) -> Value {
+    if cmd.cwd != null {
+        let info = os_file_info(cmd.cwd, true)
+        if info.status != 0 || info.kind != OS_DIRECTORY {
+            let message = "cannot change working directory\n"
+            return process_result(m, 126, copy_data(m, kind, "", 0), copy_data(m, kind, message, length(message)))
         }
     }
-    put(2, "cannot execute ")
-    put(2, cmd)
-    put(2, "\n")
-    exit(127)
-}
-
-fn wait_child(pid: i64, status: *i64) -> i64 {
-    var waited = os_wait(pid, status)
-    while waited == -4 { waited = os_wait(pid, status) }
-    return waited
-}
-
-// Poll a pidfd where available. Older kernels can wait in small steps
-// using wait4(WNOHANG). Return zero on timeout, leaving ownership to the caller.
-fn timed_wait(m: *Machine, pid: i64, status: *i64, start: i64, ms: i64) -> i64 {
-    var fd = syscall(LINUX_NR_PIDFD_OPEN, pid, 0)
-    var waited = 0
-    while true {
-        waited = syscall(LINUX_NR_WAIT4, pid, status, 1, 0)
-        if waited == -4 { continue }
-        if waited != 0 { break }
-        let elapsed = clock_ns(m, 1).n - start
-        let left = ms - elapsed / 1000000
-        if left <= 0 || m.failed { break }
-        if fd >= 0 {
-            let ready = wait_input(fd, left)
-            if ready < 0 && ready != -4 { os_close(fd); fd = -1 }
-        } else { os_poll(null, 0, if left > 5 { 5 } else { left }); }
+    if status == -2 || status == -8 || status == -13 || status == -20 {
+        let message = join(m.heap, "cannot execute ", join(m.heap, cmd.argv[0], "\n"))
+        return process_result(m, 127, copy_data(m, kind, "", 0), owned_data(m, kind, message, length(message)))
     }
-    if fd >= 0 { os_close(fd) }
-    return waited
+    return fail(m, "cannot run child process")
 }
 
-// Separate anonymous files avoid blocking on full stdout/stderr pipes.
-// No shell is involved, even when an argument contains metacharacters.
 fn run_process(m: *Machine, cmd: Value, options: Value) -> Value {
     let argv = string_list(m, cmd, false)
     if argv.data == null { return none() }
     if argv.len == 0 { return fail(m, "run expects a nonempty argument list") }
     var p = zeroed(Process)
-    if !process_options(m, &p, options, false) { return none() }
-    if p.input != null {
-        p.fd = os_memfd("stdin")
-        if p.fd < 3 || !write_all(p.fd, p.input.data, p.input.len) || !rewind(p.fd) {
-            if p.fd >= 0 { os_close(p.fd) }
-            return fail(m, "cannot prepare process input")
-        }
-    }
-    let out = os_memfd("stdout")
-    let err = os_memfd("stderr")
-    var start = 0
-    if p.timeout != 0 { start = clock_ns(m, 1).n }
-    if m.failed || out < 3 || err < 3 {
-        if p.fd >= 0 { os_close(p.fd) }
-        if out >= 0 { os_close(out) }
-        if err >= 0 { os_close(err) }
-        return fail(m, "cannot prepare process output")
-    }
-    let pid = os_fork()
-    if pid == 0 { child(m, &p, argv.data, out, err) }
-    if p.fd >= 0 { os_close(p.fd) }
-    var status = 0
-    var waited = -1
-    if pid > 0 {
-        if p.timeout == 0 { waited = wait_child(pid, &status) }
-        else {
-            waited = timed_wait(m, pid, &status, start, p.timeout)
-            if waited == 0 {
-                syscall(LINUX_NR_KILL, pid, 9);
-                wait_child(pid, &status);
-                fail(m, "child process timed out");
-            }
-        }
-    }
-    if m.failed || pid < 0 || waited != pid || !rewind(out) || !rewind(err) {
-        os_close(out)
-        os_close(err)
-        return fail(m, "cannot run child process")
-    }
-    let stdout = contents(m, out, p.binary)
-    let stderr = contents(m, err, p.binary)
-    os_close(out)
-    os_close(err)
-    let result = container(m, S_DICT)
-    set_key(m, result.obj, string(m, "status"), exit_code(status))
-    set_key(m, result.obj, string(m, "stdout"), stdout)
-    set_key(m, result.obj, string(m, "stderr"), stderr)
-    return result
+    if !process_options(m, &p, argv.data, options, false) { return none() }
+    var input: *u8 = null
+    var size = 0
+    if p.input != null { input = p.input.data; size = p.input.len }
+    let r = proc.capture(m.heap, &p.cmd, input, size, 0x1fffffff)
+    let kind = if p.binary { S_BYTES } else { S_STR }
+    if !r.started { return launch_error(m, &p.cmd, kind, r.error) }
+    if r.timed_out { return fail(m, "child process timed out") }
+    if r.error != 0 { return fail(m, "cannot read child process output") }
+    let stdout = finish_data(m, kind, r.stdout)
+    let stderr = finish_data(m, kind, r.stderr)
+    return process_result(m, r.code, stdout, stderr)
 }

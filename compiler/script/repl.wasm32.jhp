@@ -1,4 +1,6 @@
+fn sc_check_repl(a: *Arena, env: **u8) -> i64 { invalid() }
+
 fn sc_repl(a: *Arena, argv: **u8) -> i64 {
-    fatal("the Jihoop Script REPL requires Linux")
+    fatal("the Jihoop Script REPL requires a native host")
     return 1
 }

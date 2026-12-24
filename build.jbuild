@@ -24,8 +24,16 @@ target wasm "Compile Script for WASI" {
     exec "${jihoop}" "build" "--offline" "-O3" "--target" "wasm32" "compiler/main.jhp" "-o" "out/jihoop-script.wasm"
 }
 
-target dist "Build both Linux compilers and the WASI module" {
+target desktop "Cross-compile Script for Apple Silicon and Windows x64" {
+    needs build
+    env "JIHOOP_LIB" "${core}/lib"
+    exec "${jihoop}" "build" "--offline" "-O3" "--target" "aarch64-macos" "compiler/main.jhp" "-o" "out/bin/jihoop-script-aarch64-macos"
+    exec "${jihoop}" "build" "--offline" "-O3" "--target" "x86_64-windows" "compiler/main.jhp" "-o" "out/bin/jihoop-script-x86_64-windows.exe"
+}
+
+target dist "Build the four native compilers and the WASI module" {
     needs wasm
+    needs desktop
     env "JIHOOP_LIB" "${core}/lib"
     exec "${jihoop}" "build" "--offline" "-O3" "--target" "x86_64" "compiler/main.jhp" "-o" "out/bin/jihoop-script-x86_64"
     exec "${jihoop}" "build" "--offline" "-O3" "--target" "aarch64" "compiler/main.jhp" "-o" "out/bin/jihoop-script-aarch64"

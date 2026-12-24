@@ -23,18 +23,17 @@ fi
 "$compiler" build --offline -O3 "$folio/src/main.jhp" -o "$work/folio"
 cp out/jihoop-script.wasm "$dest/jihoop.wasm"
 chmod 644 "$dest/jihoop.wasm"
-for arch in x86_64 aarch64 wasm32; do
-    host=$arch-linux
-    if [ "$arch" = wasm32 ]; then host=wasm32-wasi; fi
+for host in x86_64-linux aarch64-linux aarch64-macos x86_64-windows wasm32-wasi; do
     name="jihoop-script-v$version-$host"
     root="$work/$name"
     mkdir -p "$root/bin"
     cp -R out/lib docs LICENSE "$root/"
-    if [ "$arch" = wasm32 ]; then
-        cp "$dest/jihoop.wasm" "$root/bin/jihoop-script.wasm"
-    else
-        cp "out/bin/jihoop-script-$arch" "$root/bin/jihoop-script"
-    fi
+    case "$host" in
+        wasm32-wasi) cp "$dest/jihoop.wasm" "$root/bin/jihoop-script.wasm" ;;
+        x86_64-windows) cp "out/bin/jihoop-script-$host.exe" "$root/bin/jihoop-script.exe" ;;
+        aarch64-macos) cp "out/bin/jihoop-script-$host" "$root/bin/jihoop-script" ;;
+        *-linux) cp "out/bin/jihoop-script-${host%-linux}" "$root/bin/jihoop-script" ;;
+    esac
     tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
         --mode='u=rwX,go=rX' --format=gnu -cf "$work/bundle.tar" -C "$work" "$name"
     gzip -n -9 -c "$work/bundle.tar" > "$dest/downloads/$name.tar.gz"

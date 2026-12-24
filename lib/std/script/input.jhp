@@ -1,0 +1,5 @@
+import libjihoop.platform { os_read }
+
+// Read no further than the current character. The next line may be
+// consumed by the REPL, a program or a child inheriting standard input.
+pub fn input_unit(buf: *u8) -> i64 { os_read(0, buf, 1) }

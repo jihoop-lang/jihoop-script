@@ -1,0 +1,17 @@
+// Linux can copy the live parser without relaunching the executable.
+// This also works under QEMU without host binfmt registration.
+fn sc_check_repl(a: *Arena, env: **u8) -> i64 { invalid() }
+
+fn sc_validate(p: *Script, s: *Source) -> bool {
+    let pid = os_fork()
+    if pid < 0 { fatal("cannot start REPL parser") }
+    if pid == 0 {
+        sc_source(p, s)
+        exit(0)
+    }
+    var status = 0
+    var result = os_wait(pid, &status)
+    while result == -4 { result = os_wait(pid, &status) }
+    if result != pid || (status != 0 && status != 256) { fatal("REPL parser stopped unexpectedly") }
+    return status == 0
+}

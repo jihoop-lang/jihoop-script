@@ -44,7 +44,9 @@ NODE_PATH="$PWD/out/browser/node_modules" jbuild test browser
   and installer checksums. [worker.jhps](worker.jhps) extends the pinned
   Folio worker with Script arguments and standard input.
 - [build](build) packages the executable, libraries, command reference,
-  manual and license for x86-64 Linux, AArch64 Linux and WASI. The Linux
+  manual and license for x86-64 Linux, AArch64 Linux, Apple Silicon macOS,
+  Windows x64 and WASI. CI extracts both desktop downloads and runs
+  [the native fixture](../testing/native.jhps) on each host. The Linux
   [installer](install.sh) uses a separate directory and command for Script.
 
 The layout and rabbit icon come from the [jihoop website](https://github.com/jihoop-lang/jihoop/tree/main/site).

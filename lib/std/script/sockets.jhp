@@ -1,0 +1,55 @@
+import libjihoop.socket as unix
+
+fn local_pair(m: *Machine) -> Value {
+    var pair = zeroed([2]i32)
+    if unix.pair(&pair) != 0 { return fail(m, "cannot create Unix socket pair") }
+    let host = host_state(m)
+    let result = container(m, S_LIST)
+    var i = 0
+    while i < 2 {
+        track(m, &host.sockets, pair[i] as i64)
+        add_item(m, result.obj, number(pair[i] as i64))
+        i += 1
+    }
+    result
+}
+
+fn connect_unix(m: *Machine, path: *Object) -> Value {
+    let fd = unix.connect_local(path.data, path.len)
+    if fd < 0 { return fail(m, join(m.heap, "cannot connect to Unix socket ", path.data)) }
+    let host = host_state(m)
+    track(m, &host.sockets, fd)
+    number(fd)
+}
+
+fn release_fd(m: *Machine, fd: i64) -> Value {
+    let host = host_state(m)
+    let link = locate(&host.sockets, fd)
+    if *link == null { return fail(m, "descriptor is not owned by this script") }
+    if host.mode.active && fd == host.mode.fd && tty.restore(&host.mode) < 0 {
+        return fail(m, "cannot restore terminal")
+    }
+    forget(m, link)
+    if os_close(fd) < 0 { return fail(m, "cannot close descriptor") }
+    none()
+}
+
+fn send_socket(m: *Machine, fd: i64, data: *Object, passed: i64) -> Value {
+    if unix.send_all(fd, data.data, data.len, passed) != data.len { return fail(m, "cannot send on Unix socket") }
+    none()
+}
+
+fn receive_socket(m: *Machine, fd: i64, data: *u8, size: i64) -> Value {
+    var passed = -1
+    var n = unix.receive(fd, data, size, &passed)
+    while n == -4 { n = unix.receive(fd, data, size, &passed) }
+    if n < 0 { return fail(m, "cannot receive on Unix socket") }
+    if passed >= 0 {
+        let host = host_state(m)
+        track(m, &host.sockets, passed)
+    }
+    let result = container(m, S_DICT)
+    set_key(m, result.obj, string(m, "data"), owned_data(m, S_BYTES, data, n))
+    set_key(m, result.obj, string(m, "fd"), if passed >= 0 { number(passed) } else { none() })
+    result
+}

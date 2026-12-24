@@ -1,0 +1,144 @@
+// A compiler diagnostic ends its process. Give a separate parser the
+// current declarations and one submission, never the live VM, values or
+// earlier source text. In particular this does not reopen an old import
+// or repeat a side effect. The child discards all its generated code.
+//
+// The two processes run the same executable. Identifiers are NUL-terminated,
+// with an empty identifier ending each list. Only signatures and visibility
+// are needed for checking, not the actual variable slots.
+fn sc_write_names(p: *Script, out: *Buffer, names: *ScriptName, global: bool) {
+    var b = names
+    while b != p.prelude {
+        append(out, b.name, length(b.name) + 1)
+        push(out, b.public as i64)
+        push(out, b.writable as i64)
+        push(out, b.annotation)
+        append(out, (&b.arity) as *u8, 8)
+        if b.arity >= 0 {
+            var count = (b.arity >> 16) & 65535
+            var arg = p.pool.data + b.params
+            while count > 0 {
+                let size = length(arg) + 1
+                append(out, arg, size)
+                arg += size
+                count -= 1
+            }
+        }
+        // A namespace alias is private to its importing file.
+        if global && b.members != null {
+            var file = p.files
+            while file != null && file.names != b.members { file = file.next }
+            if file == null { fatal("missing REPL import") }
+            append_string(out, file.source.identity.key)
+        }
+        push(out, 0)
+        b = b.next
+    }
+    push(out, 0)
+}
+
+fn sc_validate(p: *Script, source: *Source) -> bool {
+    let env = p.project.env
+    let input = buffer(p.mem)
+    var file = p.files
+    while file != null {
+        let key = file.source.identity.key
+        append(input, key, length(key) + 1)
+        append(input, (&file.source.identity.device) as *u8, 8)
+        append(input, (&file.source.identity.inode) as *u8, 8)
+        sc_write_names(p, input, file.names, false)
+        file = file.next
+    }
+    push(input, 0)
+    sc_write_names(p, input, p.scope.names, true)
+    append(input, source.data, source.len + 1)
+
+    let path = host_path.executable(p.mem)
+    if path == null { fatal("cannot locate REPL parser") }
+    var args = [path, "--check-repl", null as *u8]
+    var cmd = host_process.command(&args[0], env)
+    cmd.program = path
+    cmd.stdin = host_process.scratch(p.mem, env)
+    if cmd.stdin < 0 || !write_all(cmd.stdin, input.data, input.len) || os_seek(cmd.stdin, 0, 0) != 0 {
+        fatal("cannot prepare REPL parser input")
+    }
+    let result = host_process.run(p.mem, &cmd)
+    os_close(cmd.stdin)
+    if !result.started || result.error != 0 { fatal("cannot start REPL parser") }
+    if result.code != 0 && result.code != 1 { fatal("REPL parser stopped unexpectedly") }
+    result.code == 0
+}
+
+fn sc_probe_string(input: *Source) -> *u8 {
+    let start = input.pos
+    while input.pos < input.len && input.data[input.pos] != 0 { input.pos += 1 }
+    if input.pos == input.len { fatal("incomplete REPL parser input") }
+    input.pos += 1
+    input.data + start
+}
+
+fn sc_probe_word(input: *Source) -> i64 {
+    if input.len - input.pos < 8 { fatal("incomplete REPL parser input") }
+    var word = 0
+    copy_bytes((&word) as *u8, input.data + input.pos, 8)
+    input.pos += 8
+    word
+}
+
+fn sc_read_names(p: *Script, input: *Source) -> *ScriptName {
+    var names = p.prelude
+    while true {
+        let name = sc_probe_string(input)
+        if name[0] == 0 { break }
+        let b = alloc_one(ScriptName, p.mem)
+        b.name = name
+        b.next = names
+        names = b
+        if input.len - input.pos < 3 { fatal("incomplete REPL parser input") }
+        b.public = input.data[input.pos] != 0
+        b.writable = input.data[input.pos + 1] != 0
+        b.annotation = input.data[input.pos + 2] as i64
+        input.pos += 3
+        b.arity = sc_probe_word(input)
+        if b.arity >= 0 {
+            var count = (b.arity >> 16) & 65535
+            if (b.arity & 65535) > count { fatal("invalid REPL function signature") }
+            b.params = p.pool.len
+            while count > 0 {
+                let arg = sc_probe_string(input)
+                append(p.pool, arg, length(arg) + 1)
+                count -= 1
+            }
+        }
+        let key = sc_probe_string(input)
+        if key[0] != 0 {
+            var file = p.files
+            while file != null && !equal(file.source.identity.key, key) { file = file.next }
+            if file == null { fatal("missing REPL import") }
+            b.members = file.names
+        }
+    }
+    names
+}
+
+fn sc_check_repl(a: *Arena, env: **u8) -> i64 {
+    let p = sc_session(a, env)
+    let input = read_source_fd(p.mem, "<repl>", 0)
+    while true {
+        let key = sc_probe_string(input)
+        if key[0] == 0 { break }
+        let file = alloc_one(ScriptFile, p.mem)
+        file.source = alloc_one(Source, p.mem)
+        file.source.identity.key = key
+        file.source.identity.device = sc_probe_word(input)
+        file.source.identity.inode = sc_probe_word(input)
+        file.names = sc_read_names(p, input)
+        file.next = p.files
+        p.files = file
+    }
+    p.scope.names = sc_read_names(p, input)
+    let text = sc_probe_string(input)
+    if input.pos != input.len { fatal("unexpected REPL parser input") }
+    sc_source(p, sc_memory(p.mem, "<repl>", text))
+    0
+}

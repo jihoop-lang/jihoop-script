@@ -5,7 +5,13 @@ type `sum(range(10))` in `jihoop-script repl`. In the
 [playground](https://jihoop-lang.github.io/jihoop-script/#playground) you can also
 set arguments and standard input.
 
-With jpm, run `jpm install jihoop-script --tag v0.1.0` to install the
+For macOS on Apple Silicon or Windows x64, extract the corresponding
+[download](https://jihoop-lang.github.io/jihoop-script/#install), keep
+`bin/`, `lib/` and `docs/` together and add `bin/` to `PATH`. Windows
+uses `jihoop-script.exe`. See [target names](script.md#check-and-build)
+for standalone builds.
+
+On Linux with jpm, run `jpm install jihoop-script --tag v0.1.0` to install the
 compiler, libraries and offline manual. Add `--source` to build locally
 with jbuild.
 

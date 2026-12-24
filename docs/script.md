@@ -5,8 +5,8 @@ processing. A `.jhps` file runs from the first line. It can call public
 functions from `.jhp` files. The compiler and runtime are written in
 Jihoop. [Install jihoop-script](https://jihoop-lang.github.io/jihoop-script/#install).
 If building from source, run `jbuild build` and `export PATH="$PWD/out:$PATH"`
-from this repository. The default build uses Jihoop 0.13.0 and its
-standard library. Paths under `examples/` refer to the checkout.
+from this repository. The default build uses the Jihoop revision in
+`compiler/jihoop.lock` and its standard library. Paths under `examples/` refer to the checkout.
 
 Use `jbuild test --list` to see every case and its location in the [test plan](../build.jbuild).
 Read the setup and expectations with `jbuild test --show language/argv`.
@@ -39,9 +39,9 @@ jihoop-script repl
 ```
 
 Try the same program in the [playground](https://jihoop-lang.github.io/jihoop-script/?example=script/pipeline.jhps#playground).
-The Linux REPL remembers bindings between entries. Enter `let n = 6`
+The REPL on Linux, macOS and Windows remembers bindings between entries. Enter `let n = 6`
 and then `n * 7` to see `42`. A block can span several lines.
-Use `:quit` or Ctrl+D to leave. Try importing a Script module and calling
+Use `:quit` to leave. Try importing a Script module and calling
 a function in the same session.
 
 ```text
@@ -66,7 +66,7 @@ jihoop-script examples/script/count.jhps red blue red
 
 Direct invocation passes subsequent arguments to `args`, including flags.
 An optional initial `--` separates the program from its arguments. With an
-explicit `run`, use `--` before arguments. For executable files on Linux
+explicit `run`, use `--` before arguments. For executable files on Linux or macOS
 with `jihoop-script` on PATH, use `#!/usr/bin/env jihoop-script` as the first line.
 
 `check`, `run` and `build` accept both `-c CODE` and `-`. Imports resolve
@@ -485,6 +485,10 @@ printf '%s\n' '{"quantity":12}' 'bad' '{"quantity":30}' | jihoop-script run exam
 
 ## Files, JSON and processes
 
+The native hosts are Linux x86-64, Linux AArch64, macOS on Apple Silicon
+and Windows x64. `host_target()` returns the [qualified name](#check-and-build)
+of the running program, including in a cross-compiled standalone or WASI module.
+
 Use `print` or `println` with any number of space-separated values.
 `eprint` and `eprintln` write to standard error.
 `input(prompt)` reads one line, returning `null` at EOF. The prompt is
@@ -518,22 +522,22 @@ println(json_stringify({"total": total}))  // {"total":42}
   writes bytes directly. `print(data)` prints the escaped literal.
 - `exists(path)`, `is_file(path)`, `is_dir(path)` and `is_link(path)`
   inspect a path. Only `is_link` checks the link itself. `file_size(path)`
-  counts bytes in a regular file. On Linux, `cwd()` returns the current
+  counts bytes in a regular file. On native hosts, `cwd()` returns the current
   directory, `mkdir(path)` creates one directory and `listdir(path)` lists
   entry names, including hidden files. Omit the path for the current
   directory. Use `sorted(listdir(path))` for reproducible ordering.
-- On Linux, `tempdir(parent)` creates a private directory and returns its
+- On native hosts, `tempdir(parent)` creates a new directory and returns its
   path. The parent defaults to the working directory. Remove files and
   symlinks with `unlink(path)`, then remove an empty directory with
   `rmdir(path)`. Cleanup is explicit.
 - JSON supports strings, numbers, booleans, `null`, lists and objects
   with string keys. Integers must fit in `i64`. A fraction or exponent
   produces a `float`. Serialization preserves the value on reading it back.
-- Linux clocks return integers in nanoseconds. Use `time_ns()` for time
+- Native clocks return integers in nanoseconds. Use `time_ns()` for time
   since the Unix epoch and `monotonic_ns()` to measure elapsed time.
   `sleep_ms(ms)` pauses for 0 through 2,147,483,647 milliseconds.
-- On Linux, `env(name, fallback)` reads an environment variable. The
-  fallback defaults to `null`. `env()` returns a copy of all variables as
+- On native hosts, `env(name, fallback)` reads an environment variable. On
+  Windows, ASCII letters in the name match regardless of case. The fallback defaults to `null`. `env()` returns a copy of all variables as
   a dictionary. Edit it to pass a modified environment to a child.
   `run(["program", "arg"])` passes an
   argument list directly to the child process and returns a dictionary
@@ -542,23 +546,27 @@ println(json_stringify({"total": total}))  // {"total":42}
   In the same options dictionary, `input` supplies text or bytes on standard input,
   `cwd` selects the child's working directory and `env` replaces its entire
   environment, including `PATH`. Omitted options inherit the parent's settings.
-  For example, `run(["cat"], {"input": "hello"}).stdout` returns `"hello"`.
+  On Windows, `PATH` uses semicolons and an omitted `.exe` is tried
+  automatically. A missing program gives status 127 and an invalid working
+  directory gives status 126. On a system with `cat`,
+  `run(["cat"], {"input": "hello"}).stdout` returns `"hello"`.
   Add `"timeout_ms": 5000` to limit a command to five seconds. The
   default is no timeout. A timeout from 1 through 2,147,483,647 ms
-  applies to the direct child. When it expires, `run` terminates that
-  child, waits for it to exit and raises an error that `catch` can handle.
-  Processes started by the child can continue to run.
-- For interactive Linux programs, `spawn_process(argv, options)` returns the
+  applies to the child. On expiry, `run` terminates its process group
+  (Windows job), waits for the direct child and raises a catchable error.
+- For interactive native programs, `spawn_process(argv, options)` returns the
   child PID immediately. It accepts `env` and `cwd` as above. The child
   inherits standard streams unless you supply `stdin_fd`, `stdout_fd` or
   `stderr_fd`. The parent keeps its descriptors. `wait_process(pid, timeout_ms)`
   returns the exit code (128 plus the signal for signal deaths). Omit the
   timeout to wait indefinitely. A timeout of 0 through 2,147,483,647 ms
   returns `null` if the child is still running. `stop_process(pid, grace_ms=0)`
-  kills the direct child if necessary and waits for its exit code. With a
-  positive grace period it first sends SIGTERM and waits that many milliseconds
-  before using SIGKILL. Once reaped, a child cannot be waited for or stopped again.
-- `socket_pair()` returns two connected Linux Unix stream descriptors.
+  kills the direct child if necessary and waits for its exit code. On Linux
+  and macOS a positive grace period sends SIGTERM and waits that many
+  milliseconds before SIGKILL. Windows terminates the process immediately.
+  Once reaped, a child cannot be waited for or stopped again.
+- `socket_pair()` returns two connected Unix stream descriptors on Linux.
+  The socket functions and `fd_close` require Linux.
   `unix_connect(path)` opens a filesystem socket. `socket_send(fd, data, pass_fd)`
   sends all bytes and optionally passes a copy of one descriptor with the
   first byte. `socket_receive(fd, count, timeout_ms)` follows the short-read,
@@ -567,14 +575,14 @@ println(json_stringify({"total": total}))  // {"total":42}
   each of these descriptors with `fd_close(fd)`. They close on exec by
   default. For example, pass one end as both `stdin_fd` and `stdout_fd`,
   close that end in the parent and use the other end for two-way traffic.
-- `terminal_raw(fd)` saves the settings of one Linux terminal and switches
+- `terminal_raw(fd)` saves the settings of one native terminal and switches
   to raw input. Call `terminal_restore()` before switching again. At the
   end of a script or a REPL submission, including errors and `exit`, the
   runtime restores terminal settings, closes owned descriptors and stops
   and reaps remaining direct children of `spawn_process`.
 - `read_fd(fd, count, timeout_ms = null)` reads up to `count` bytes from an open
   descriptor. It can return fewer bytes. Empty bytes mean EOF. The count must
-  be between 1 and 1,073,741,823. On Linux, a timeout of 0 to 2,147,483,647 ms
+  be between 1 and 1,073,741,823. On native hosts, a timeout of 0 to 2,147,483,647 ms
   returns `null` if the descriptor is still unreadable. Zero polls immediately.
   `write_fd(fd, data)` writes all the supplied bytes. Both calls leave the
   descriptor open. The caller is responsible for closing it.
@@ -582,19 +590,19 @@ println(json_stringify({"total": total}))  // {"total":42}
   [@std/io.jhps](../lib/std/io.jhps) to read a whole binary field, including
   a zero-length one. A single deadline covers all short reads. A timeout or
   early EOF raises an error and any bytes already read have been consumed.
-- `http_get(url)` uses `curl` on the Linux `PATH` to fetch HTTP or HTTPS
+- `http_get(url)` uses `curl` on the native `PATH` to fetch HTTP or HTTPS
   text. Other operations do not require curl. For a JSON endpoint use
   `http_get(url) |> json_parse()`.
 - WASI uses the preopened directory (`cwd()` returns `"."`), returns the
   fallback for `env(name, fallback)` and an empty dictionary for `env()`.
-  Subprocesses and directory management require Linux.
-  On Linux, scripts run with your permissions.
+  Subprocesses, clocks, directory management and terminal mode changes
+  require a native host. Native scripts run with your permissions.
   Run trusted code.
 
 ## Testing commands
 
-Import `run_checked` from [@std/testing.jhps](../lib/std/testing.jhps) for Linux
-CLI tests. For example, `run_checked(["cat"], {"input": "ok"}, stdout="ok", diagnostic="")`
+Import `run_checked` from [@std/testing.jhps](../lib/std/testing.jhps) for native
+CLI tests. On hosts with `cat`, `run_checked(["cat"], {"input": "ok"}, stdout="ok", diagnostic="")`
 requires status zero, exact output and empty standard error. The optional
 second argument is passed directly to `run`. The result is the same dictionary.
 
@@ -671,17 +679,23 @@ return strings.
 
 ## Paths and file discovery
 
-Use `import "@std/path.jhps" as path` for [POSIX paths](../lib/std/path.jhps).
+Use `import "@std/path.jhps" as path` for [host paths](../lib/std/path.jhps).
 `path.join("data", "2026", "sales.csv")` gives `"data/2026/sales.csv"`.
-A component beginning with `/` starts a new path. `path.normalize` handles
-`.`, `..` and repeated slashes without looking up symlinks.
+An absolute component starts a new path. `path.normalize` handles `.`,
+`..` and repeated slashes without looking up symlinks. On Windows it
+accepts either slash, emits `/` and keeps drive and UNC roots intact.
+`path_root(path)` returns the root prefix, such as `/`, `C:/` or
+`//server/share`, or an empty string for a relative path.
 
 - `path.dirname`, `path.basename`, `path.stem` and `path.suffix` separate
   components. `path.splitext("a/b.csv")` returns `["a/b", ".csv"]`.
-  `path.is_absolute` checks for a leading slash. `path.absolute` and
-  `path.relative(target, start=".")` use the Linux working directory to
-  resolve relative inputs.
-- On Linux `path.files("src")` returns paths to regular files, including
+  `path.is_absolute` checks for a root. `path.absolute` and
+  `path.relative(target, start=".")` use the native working directory to
+  resolve relative inputs. Windows paths on different roots cannot be
+  expressed relative to one another.
+- `path.makedirs("reports/2026")` creates missing parent directories and
+  accepts an existing directory. It rejects a file in the way.
+- On native hosts `path.files("src")` returns paths to regular files, including
   hidden files, in depth-first name order. Set `recursive=false` for one
   level or `file_links=true` to include symlinks to regular files.
   Links to directories below the root are skipped.
@@ -740,7 +754,7 @@ println(dt.isoformat(start + 90 * 60, offset=540))
   adjustments, fractional seconds or leap seconds.
 - `weekday(year, month, day)` counts from Monday (0) to Sunday (6).
   `is_leap_year(year)` and `days_in_month(year, month)` use Gregorian rules.
-  `now()` reads the Linux clock. All other operations also work in the browser.
+  `now()` reads the native clock. All other operations also work in the browser.
 
 ## Read and write CSV
 
@@ -901,11 +915,25 @@ println(numbers |> filter(even) |> map(square) |> sum())
 
 ## Check and build
 
+`build --target` accepts either name in the table. Omit the option to
+build for the current host. With an explicit file, supply the complete
+output name with `-o`. A manifest build adds `.exe` or `.wasm` automatically.
+
+| Target | Short name | Output |
+| --- | --- | --- |
+| `x86_64-linux` | `x86_64` | Linux x86-64 ELF |
+| `aarch64-linux` | `aarch64` | Linux AArch64 ELF |
+| `aarch64-macos` | `macos` | Apple Silicon Mach-O |
+| `x86_64-windows` | `windows` | Windows x64 PE |
+| `wasm32-wasi` | `wasm32` | WASI Preview 1 |
+
 ```sh
 mkdir -p out
 jihoop-script build examples/script/count.jhps -o out/count
 out/count red blue red
-jihoop-script build --target wasm32 examples/script/pipeline.jhps -o out/pipeline.wasm
+jihoop-script build --target aarch64-macos examples/script/native.jhps -o out/native-mac
+jihoop-script build --target x86_64-windows examples/script/native.jhps -o out/native.exe
+jihoop-script build --target wasm32-wasi examples/script/pipeline.jhps -o out/pipeline.wasm
 node scripts/wasi.cjs out/pipeline.wasm
 ```
 
@@ -917,9 +945,9 @@ the caller locations. For `.jhp` files, pass `--lib`, `--incremental` and `--wat
 `run` compiles a script to bytecode and executes it in the built-in
 [virtual machine](../lib/std/script.jhp). The runtime reclaims unreachable
 objects, including cycles. `build` embeds the same bytecode and runtime
-into one Linux executable or WASI module. The result runs independently
+into one native executable or WASI module. The result runs independently
 of the compiler, source files and Python. Building and calling `.jhp`
 functions use the matching installed `@std` sources. A standalone program
 checks the ordered builtin signatures before running its bytecode. A script with
-`.jhp` imports runs through the native build path on Linux. For WASI,
+`.jhp` imports runs through the native build path on Linux, macOS and Windows. For WASI,
 build it first and run the resulting module.

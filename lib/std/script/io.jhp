@@ -1,19 +1,21 @@
+import "input.jhp" { input_unit }
+
 // Never read past one line on stdin. A following input(), child process
 // or REPL submission must still see all unread bytes.
 fn read_line(m: *Machine, keep: bool) -> Value {
     let b = buffer(m.heap)
     while true {
-        var ch = 0
-        let n = os_read(0, (&ch) as *u8, 1)
+        var ch = zeroed([4]u8)
+        let n = input_unit(&ch[0])
         if n == -4 { continue }
         if n < 0 { return fail(m, "cannot read standard input") }
         if n == 0 && b.len == 0 { return none() }
         if n == 0 { break }
-        if ch == 10 {
+        if ch[0] == 10 {
             if keep { push(b, '\n') }
             break
         }
-        push(b, ch)
+        append(b, &ch[0], n)
     }
     if !keep && b.len > 0 && b.data[b.len - 1] == 13 { b.len -= 1 }
     return finish_text(m, b)
@@ -63,8 +65,7 @@ fn park_readers(m: *Machine, owner: *Object, base: i64) {
     }
 }
 
-// A zero base closes the files instead. A null owner selects every file,
-// including when a child process is about to replace its image.
+// A zero base closes the files instead. A null owner selects every file.
 fn restore_readers(m: *Machine, owner: *Object, base: i64) {
     var link = &m.parked
     while *link != null {
@@ -101,7 +102,7 @@ fn sweep_readers(m: *Machine) {
 fn file_line(m: *Machine, path: *Object, keep: bool) -> Value {
     var r = m.readers
     if r == null || r.top != m.top {
-        let fd = os_open(path.data)
+        let fd = open_text(path.data)
         if fd < 0 { return fail(m, join(m.heap, "cannot open ", path.data)) }
         r = m.spare
         if r == null {
@@ -155,7 +156,7 @@ fn c_string(m: *Machine, s: *Object) -> bool {
     return false
 }
 
-// run() can borrow the strings through fork. A native function receives
+// run() can borrow the strings until the child starts. A native function receives
 // independent copies, including when two arguments refer to the same text.
 fn string_list(m: *Machine, v: Value, copy: bool) -> Argv {
     if !expect(m, v, S_LIST) { return zeroed(Argv) }
@@ -220,7 +221,7 @@ fn contents(m: *Machine, fd: i64, binary: bool) -> Value {
 
 fn read_file(m: *Machine, path: *Object, binary: bool) -> Value {
     if !c_string(m, path) { return none() }
-    let fd = os_open(path.data)
+    let fd = open_text(path.data)
     if fd < 0 { return fail(m, join(m.heap, "cannot open ", path.data)) }
     let result = contents(m, fd, binary)
     os_close(fd)

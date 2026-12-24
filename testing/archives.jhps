@@ -1,0 +1,37 @@
+// Check the exact downloads without running an installer.
+import "@std/testing.jhps" { run_checked }
+import "@std/path.jhps" as path
+let site = path.absolute("out/script-site/dist")
+let tmp = args[0]
+let version = run_checked(["out/jihoop-script", "--version"]).stdout.split()[1]
+let html = read_text("{site}/index.html")
+let installer = read_text("{site}/install.sh")
+let library = {file[4:]: read_text(file) for file in path.files("out/lib") if file.ends_with(".jhp") || file.ends_with(".jhps")}
+assert(json_parse(read_text("{site}/lib.json")) == library)
+assert('href="downloads/SHA256SUMS"' in html)
+var sums = ""
+for host in ["aarch64-linux", "aarch64-macos", "wasm32-wasi", "x86_64-linux", "x86_64-windows"] {
+    let name = "jihoop-script-v{version}-{host}"
+    let archive = "{name}.tar.gz"
+    assert("href=\"downloads/{archive}\"" in html)
+    let digest = run_checked(["sha256sum", "{site}/downloads/{archive}"]).stdout.split()[0]
+    sums += "{digest}  {archive}\n"
+    run_checked(["tar", "-xpzf", "{site}/downloads/{archive}", "-C", tmp])
+    let root = "{tmp}/{name}"
+    for file in ["LICENSE"] + path.glob("docs/**/*.md") {
+        assert(read_bytes("{root}/{file}") == read_bytes(file), file)
+    }
+    for file, data in library.items() { assert(read_text("{root}/{file}") == data, file) }
+    if host == "wasm32-wasi" {
+        assert(read_bytes("{root}/bin/jihoop-script.wasm") == read_bytes("{site}/jihoop.wasm"))
+    } else if host == "x86_64-windows" {
+        assert(read_bytes("{root}/bin/jihoop-script.exe") == read_bytes("out/bin/jihoop-script-{host}.exe"))
+    } else if host == "aarch64-macos" {
+        assert(read_bytes("{root}/bin/jihoop-script") == read_bytes("out/bin/jihoop-script-{host}"))
+        assert(run_checked(["stat", "-c", "%a", "{root}/bin/jihoop-script"]).stdout.trim() == "755")
+    } else {
+        assert(digest in installer)
+        assert(run_checked(["stat", "-c", "%a", "{root}/bin/jihoop-script"]).stdout.trim() == "755")
+    }
+}
+assert(read_text("{site}/downloads/SHA256SUMS") == sums)

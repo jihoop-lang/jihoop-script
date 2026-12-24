@@ -1,0 +1,5 @@
+fn local_pair(m: *Machine) -> Value { fail(m, "Unix sockets require Linux") }
+fn connect_unix(m: *Machine, path: *Object) -> Value { fail(m, "Unix sockets require Linux") }
+fn send_socket(m: *Machine, fd: i64, data: *Object, passed: i64) -> Value { fail(m, "Unix sockets require Linux") }
+fn receive_socket(m: *Machine, fd: i64, data: *u8, size: i64) -> Value { fail(m, "Unix sockets require Linux") }
+fn release_fd(m: *Machine, fd: i64) -> Value { fail(m, "fd_close requires Linux") }

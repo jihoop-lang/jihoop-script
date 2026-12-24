@@ -48,6 +48,39 @@ assert(revision in read_text("jihoop.lock"))`
     }
 }
 
+group platforms "Native execution and cross-compilation" {
+    before { use runtime }
+    test native "Check files, processes, REPL recovery, native imports and a standalone on the current host" {
+        run "testing/native.jhps" "${bin}" stdout "native Script ok\n" stderr "" timeout 120
+    }
+    test aliases "Produce identical standalone programs from each qualified target and its short name" {
+        script `
+            import "testing/commands.jhps" { compiler, work, expect }
+            let targets = [
+                ["x86_64-linux", "x86_64", b"\x7fELF"],
+                ["aarch64-linux", "aarch64", b"\x7fELF"],
+                ["aarch64-macos", "macos", b"\xcf\xfa\xed\xfe"],
+                ["x86_64-windows", "windows", b"MZ"],
+                ["wasm32-wasi", "wasm32", b"\0asm"]
+            ]
+            let help = expect([compiler, "--help"], stdout=null).stdout
+            for target, short, magic in targets {
+                assert(target in help)
+                for name in [target, short] {
+                    expect([compiler, "build", "--offline", "--target", name,
+                            "examples/script/native.jhps", "-o", "{work}/{name}"])
+                }
+                let image = read_bytes("{work}/{target}")
+                assert(image.starts_with(magic) && image == read_bytes("{work}/{short}"))
+            }
+        `
+    }
+    test unsupported "Reject an unsupported CPU and OS pair" {
+        run "build" "--target" "aarch64-windows" "-c" "println(1)" "-o" "${tmp}/bad"
+            status 1 diagnostic "unknown target"
+    }
+}
+
 group cross "Three compiler hosts with Node and QEMU" optional {
     before {
         needs dist
@@ -78,6 +111,27 @@ group cross "Three compiler hosts with Node and QEMU" optional {
         script `
             for machine in hosts {
                 assert(compiler(machine, ["run", "--offline", "script/pipeline.jhps"]) == "20\n")
+            }
+        `
+    }
+    test repl "Recover from parser errors on both Linux hosts, including under QEMU" {
+        script `
+            for machine in hosts {
+                if machine == "wasm32" { continue }
+                let session = "let n = 6\nlet x =\nn * 7\n:quit\n"
+                assert(compiler(machine, ["repl"], session) == "42\n")
+            }
+        `
+    }
+    test desktop "Match the Windows and macOS native bridge images from Linux and WASI compilers" {
+        script `
+            for target in ["aarch64-macos", "x86_64-windows"] {
+                var expected = null
+                for machine in hosts {
+                    compiler(machine, ["build", "--offline", "--target", target, "script/native.jhps", "-o", "native"])
+                    let image = read_bytes(env("JBUILD_TMP") + "/native")
+                    if expected == null { expected = image } else { assert(image == expected) }
+                }
             }
         `
     }
@@ -112,6 +166,9 @@ group site "Website, installers and playground with Node" optional {
     before { needs site }
     test manual "Verify both manuals, API links and search" {
         run "site/builder/test.jhps"
+    }
+    test archives "Verify downloads, checksums, executable names, libraries and manuals for all targets" {
+        run "testing/archives.jhps" "${tmp}"
     }
     test installer "Check local installs, failed upgrades and offline use" {
         run "testing/installer.jhps" "${tmp}"
