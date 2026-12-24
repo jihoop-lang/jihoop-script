@@ -8,8 +8,9 @@ set arguments and standard input.
 For macOS on Apple Silicon or Windows x64, extract the corresponding
 [download](https://jihoop-lang.github.io/jihoop-script/#install), keep
 `bin/`, `lib/` and `docs/` together and add `bin/` to `PATH`. Windows
-uses `jihoop-script.exe`. See [target names](script.md#check-and-build)
-for standalone builds.
+uses `jihoop-script.exe`. CI cross-compiles the Apple Silicon executable
+on Linux and checks its Mach-O layout and entry point before publishing.
+See [target names](script.md#check-and-build) for standalone builds.
 
 With jpm 0.2.0 on Linux x86-64 or ARM64, Apple Silicon macOS or Windows x64,
 run `jpm install jihoop-script --tag v0.2.0` to install the compiler, libraries

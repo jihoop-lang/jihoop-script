@@ -1,5 +1,5 @@
 // Check the exact downloads without running an installer.
-import "@std/testing.jhps" { run_checked }
+import "@std/testing.jhps" { check_image, run_checked }
 import "@std/path.jhps" as path
 let site = path.absolute("out/script-site/dist")
 let tmp = args[0]
@@ -23,15 +23,16 @@ for host in ["aarch64-linux", "aarch64-macos", "wasm32-wasi", "x86_64-linux", "x
     }
     for file, data in library.items() { assert(read_text("{root}/{file}") == data, file) }
     if host == "wasm32-wasi" {
-        assert(read_bytes("{root}/bin/jihoop-script.wasm") == read_bytes("{site}/jihoop.wasm"))
-    } else if host == "x86_64-windows" {
-        assert(read_bytes("{root}/bin/jihoop-script.exe") == read_bytes("out/bin/jihoop-script-{host}.exe"))
-    } else if host == "aarch64-macos" {
-        assert(read_bytes("{root}/bin/jihoop-script") == read_bytes("out/bin/jihoop-script-{host}"))
-        assert(run_checked(["stat", "-c", "%a", "{root}/bin/jihoop-script"]).stdout.trim() == "755")
+        let image = check_image(read_bytes("{root}/bin/jihoop-script.wasm"), host)
+        assert(image == read_bytes("{site}/jihoop.wasm"))
     } else {
-        assert(digest in installer)
-        assert(run_checked(["stat", "-c", "%a", "{root}/bin/jihoop-script"]).stdout.trim() == "755")
+        let ext = if host == "x86_64-windows" { ".exe" } else { "" }
+        let program = "{root}/bin/jihoop-script{ext}"
+        let image = check_image(read_bytes(program), host)
+        let target = if host.ends_with("-linux") { host.split("-")[0] } else { host }
+        assert(image == read_bytes("out/bin/jihoop-script-{target}{ext}"))
+        if host.ends_with("-linux") { assert(digest in installer) }
+        if ext == "" { assert(run_checked(["stat", "-c", "%a", program]).stdout.trim() == "755") }
     }
 }
 assert(read_text("{site}/downloads/SHA256SUMS") == sums)

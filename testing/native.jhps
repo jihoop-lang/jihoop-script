@@ -1,5 +1,4 @@
-// Run the same fixture against the locally built compiler and the
-// cross-built native archives on macOS and Windows.
+// Exercise the local compiler or a downloaded compiler on its target host.
 import "@std/path.jhps" as path
 import "@std/testing.jhps" { run_checked, with_cleanup, with_tempdir }
 

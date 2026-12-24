@@ -45,8 +45,9 @@ NODE_PATH="$PWD/out/browser/node_modules" jbuild test browser
   Folio worker with Script arguments and standard input.
 - [build](build) packages the executable, libraries, command reference,
   manual and license for x86-64 Linux, AArch64 Linux, Apple Silicon macOS,
-  Windows x64 and WASI. CI extracts both desktop downloads and runs
-  [the native fixture](../testing/native.jhps) on each host. The Linux
+  Windows x64 and WASI. Linux CI [extracts and checks](../testing/archives.jhps)
+  every archive, including the Apple Silicon Mach-O executable. Windows
+  runs [the native fixture](../testing/native.jhps) with its download. The Linux
   [installer](install.sh) uses a separate directory and command for Script.
 
 The layout and rabbit icon come from the [jihoop website](https://github.com/jihoop-lang/jihoop/tree/main/site).

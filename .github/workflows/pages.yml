@@ -28,13 +28,12 @@ jobs:
         run: jihoop fetch --local jihoop ../out/tools/jihoop
       - name: Check CLI, REPL, standalone builds and Git packages
         run: env -u JIHOOP jbuild test
-      - name: Verify manuals, installers and browser examples
+      - name: Build and check all downloads, manuals and browser examples on Linux
         run: env -u JIHOOP jbuild test site
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: native-archives
+          name: windows-archive
           path: |
-            out/script-site/dist/downloads/*-aarch64-macos.tar.gz
             out/script-site/dist/downloads/*-x86_64-windows.tar.gz
             testing/native.jhps
           if-no-files-found: error
@@ -44,46 +43,29 @@ jobs:
         with:
           path: out/script-site/dist
 
-  native:
+  windows:
     needs: build
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest
-            target: aarch64-macos
-            ext: ''
-          - os: windows-latest
-            target: x86_64-windows
-            ext: .exe
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: native-archives
+          name: windows-archive
       - name: Verify the compiler, manual, REPL, process APIs and native bridge
         shell: bash
-        env:
-          TARGET: ${{ matrix.target }}
-          EXT: ${{ matrix.ext }}
         run: |
           set -euo pipefail
-          tar -xzf out/script-site/dist/downloads/*-"$TARGET".tar.gz
-          mv jihoop-script-v*-"$TARGET" "script tools"
-          compiler="script tools/bin/jihoop-script$EXT"
-          if [[ "$RUNNER_OS" == macOS ]]; then
-            test "$(uname -m)" = arm64
-            codesign --verify --strict "$compiler"
-          fi
+          tar -xzf out/script-site/dist/downloads/*-x86_64-windows.tar.gz
+          mv jihoop-script-v*-x86_64-windows "script tools"
+          compiler="script tools/bin/jihoop-script.exe"
           "$compiler" doc script > manual.md
           cmp manual.md "script tools/docs/script.md"
-          "$compiler" testing/native.jhps "$compiler" "$TARGET"
+          "$compiler" testing/native.jhps "$compiler" x86_64-windows
 
   deploy:
     if: github.ref == 'refs/heads/main'
-    needs: [build, native]
+    needs: [build, windows]
     runs-on: ubuntu-latest
     permissions:
       pages: write

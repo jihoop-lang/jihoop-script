@@ -7,7 +7,8 @@
 Apple Silicon macOS와 Windows x64에서는 운영체제에 맞는
 [파일](https://jihoop-lang.github.io/jihoop-script/#install)을 받아 압축을 푸세요.
 `bin/`, `lib/`, `docs/`를 함께 두고 `bin/`을 `PATH`에 추가합니다. Windows의 실행
-파일은 `jihoop-script.exe`입니다. 독립 실행 파일을 만들 때는
+파일은 `jihoop-script.exe`입니다. CI는 리눅스에서 Apple Silicon용 실행 파일을
+교차 컴파일하고 Mach-O 구조와 진입점을 확인한 뒤 배포합니다. 독립 실행 파일을 만들 때는
 [빌드 대상 이름](script.md#검사와-빌드)을 참고하세요.
 
 Linux x86-64와 ARM64, Apple Silicon macOS, Windows x64에서 jpm 0.2.0을

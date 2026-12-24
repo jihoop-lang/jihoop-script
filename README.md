@@ -89,8 +89,9 @@ Run `jbuild test language/argv` for just that case or `jbuild test language` for
 against a local Git repository.
 `jbuild test platforms` checks native execution and every target alias.
 `jbuild test cross` compares images from Linux and WASI compilers using
-QEMU and Node. The Pages workflow tests both desktop downloads on their
-respective operating systems.
+QEMU and Node. The Pages workflow builds all five downloads on Linux and
+checks the executable format and contents of each archive. It also runs
+the Windows download on Windows.
 `jbuild build site` writes the same Markdown and examples to a local preview
 directory. See [website tests](site/README.md).
 
