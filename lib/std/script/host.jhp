@@ -26,7 +26,7 @@ fn ready_to_read(m: *Machine, fd: i64, ms: i64) -> bool {
     while start >= 0 {
         let ready = tty.wait_input(fd, left)
         if ready >= 0 { return ready != 0 }
-        if ready != -4 { break }
+        if !os_retryable_io(ready) { break }
         let now = clock.millis()
         if now < 0 { break }
         left = ms - (now - start)

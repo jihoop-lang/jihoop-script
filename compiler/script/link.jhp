@@ -72,6 +72,7 @@ fn sc_record_result(c: *Compiler, p: *Script, b: *Buffer, f: *ScriptNative, ty: 
     var field = ty.fields
     while field != null {
         let key = field.name
+        if field.hidden { report(f.name, "Script cannot copy private field ", key.text) }
         if field.ty != c.int_ty && field.ty != c.bool_ty && field.ty != c.byte_ty {
             report(f.name, "Script record fields must be i64, u8 or bool: ", key.text)
         }

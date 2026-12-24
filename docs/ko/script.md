@@ -905,13 +905,18 @@ NUL로 끝나는 복사본을, `len`에 UTF-8 바이트 수를 담습니다. `Ar
 수정해도 Script 원문은 유지됩니다. 컴파일러는 선언한 타입을 확인하며
 포인터를 직접 받는 매개변수는 거부합니다.
 
-이 세 스칼라 타입의 필드만 있는 레코드도 반환할 수 있습니다. Script는 필드를
-선언 순서대로 담은 새 딕셔너리를 받습니다. 예를 들어 `i64` 필드 둘과 `bool`
-필드 하나를 가진 `Pipe`의 결과는 `pair.read_fd`, `pair.write_fd`, `pair.open`으로
-읽습니다. 컴파일러는 포인터, 중첩 레코드, 합 타입 필드를 거부합니다.
-[네이티브 선언](../../tests/bridge.jhp)과 [Script 예제](../../tests/bridge.jtest)를 참고하세요.
-`jbuild test ffi`로 예제를 모두 실행하거나 `jbuild test --show ffi/argv`로
-인자 목록을 넘기는 예제만 살펴볼 수 있습니다.
+모든 필드가 공개되어 있고 타입이 `i64`, `u8`, `bool` 중 하나인 레코드도 반환할 수
+있습니다. Script는 필드를 선언 순서대로 담은 새 딕셔너리를 받습니다.
+예를 들어 `i64` 필드 둘과 `bool` 필드 하나를 가진 `Pipe`의 결과는
+`pair.read_fd`, `pair.write_fd`, `pair.open`으로 읽습니다. 컴파일러는 함수를
+가져올 때 이 규칙을 검사합니다. 제네릭 레코드를 반환하거나 스크립트에서
+호출하지 않는 함수도 검사합니다.
+
+네이티브 코드에서는 [Jihoop 0.16 모듈 시그니처](https://github.com/jihoop-lang/jihoop/blob/v0.16.0/docs/ko/modules.md#모듈-시그니처)를 사용하고 구현 내부에
+비공개 필드를 둘 수 있습니다. 예를 들어 [`calibrated`](../../tests/bridge.jhp)는
+`Gauge`를 통해 센서 값을 읽고 공개 필드 두 개를 담은 레코드를 Script에 반환합니다.
+`jbuild test ffi`로 [브리지 예제](../../tests/bridge.jtest)를 실행하거나
+`jbuild test --show ffi/signature`로 센서 예제만 살펴볼 수 있습니다.
 
 ```jhps
 import "math.jhp" { square, even }

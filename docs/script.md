@@ -903,13 +903,19 @@ error before the call. Use the copies only during the call. Native writes
 to the copies leave the original Script strings unchanged. The bridge
 checks the declared types and rejects raw pointer parameters.
 
-A native function can also return a record containing only those three scalar
-types. Script receives a fresh dictionary in declaration order. For instance,
-a returned `Pipe` with two `i64` fields and a `bool` can be read as
-`pair.read_fd`, `pair.write_fd` and `pair.open`. The compiler rejects pointer,
-nested record and sum fields. See the [native declarations](../tests/bridge.jhp)
-and [Script examples](../tests/bridge.jtest). Use `jbuild test ffi` to run them or
-`jbuild test --show ffi/argv` to inspect just the argument vector example.
+A native function can also return a record if every field is public and has
+type `i64`, `u8` or `bool`. Script receives a fresh dictionary in declaration
+order. For instance, a returned `Pipe` with two `i64` fields and a `bool` can
+be read as `pair.read_fd`, `pair.write_fd` and `pair.open`. The compiler
+checks these rules at the import, including for generic records and unused
+functions.
+
+Native code can use [Jihoop 0.16 module signatures](https://github.com/jihoop-lang/jihoop/blob/v0.16.0/docs/modules.md#module-signatures)
+and keep private fields inside its implementation.
+For example, [`calibrated`](../tests/bridge.jhp) reads from
+a sensor through `Gauge` and returns a public pair to Script.
+Run the [bridge examples](../tests/bridge.jtest) with `jbuild test ffi` or
+inspect the sensor example with `jbuild test --show ffi/signature`.
 
 ```jhps
 import "math.jhp" { square, even }

@@ -90,7 +90,15 @@ add()
 
     let source = "{dir}/client script.jhps"
     let binary = "{dir}/client program" + (if windows { ".exe" } else { "" })
-    write_text("{dir}/함수.jhp", `pub fn twice(n: i64) -> i64 { n * 2 }`)
+    write_text("{dir}/함수.jhp", `signature Scale { fn apply(n: i64) -> i64 }
+module Double { pub fn apply(n: i64) -> i64 { n * 2 } }
+module Client(comptime S: Scale) { pub fn run(n: i64) -> i64 { S.apply(n) } }
+module Local = Client(Double)
+pub fn twice(n: i64) -> i64 { Local.run(n) }
+pub struct State { private n: i64 }
+pub fn state() -> State { State { n: 42 } }`)
+    write_text(source, `import "함수.jhp" { state }`)
+    run_checked([compiler, "check", "--offline", source], null, 1, "", "Script cannot copy private field n")
     write_text(source, `import "함수.jhp" { twice }
 println(host_target(), twice(21), args[0])
 exit(9)`)

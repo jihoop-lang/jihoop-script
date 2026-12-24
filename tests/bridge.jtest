@@ -23,6 +23,12 @@ group ffi "Script values across the Jihoop native bridge" {
         assert(limits() == {"left": -9223372036854775808, "right": true})
         """
 
+    case signature "Call a module through a signature and return only its public result" """
+        import "bridge.jhp" { calibrated }
+        assert(calibrated(40) == {"left": 42, "right": true})
+        assert(calibrated(-3) == {"left": -1, "right": false})
+        """
+
     case bytes "Check both byte boundaries and preserve native conversion errors when rethrown" """
         import "bridge.jhp" { byte_identity }
         assert(byte_identity(0) == 0 && byte_identity(255) == 255)
@@ -57,4 +63,33 @@ group ffi "Script values across the Jihoop native bridge" {
         assert("한::두::세".split_once("::") == ["한", "두::세"])
         assert(b"\xff\0".split_once(b"\0") == [b"\xff", b""])
         """
+}
+
+group ffi-errors "Reject invalid native imports before the first call" {
+    before {
+        needs build
+        exec "cp" "tests/bridge.jhp" "${tmp}/"
+        cwd "${tmp}"
+        env "PATH" ""
+        write "broken.jhp" `signature Gauge { fn sample(raw: i64) -> i64 }
+implements Gauge
+pub fn read(raw: i64) -> i64 { raw }`
+    }
+    each {
+        run "check" "-c" "${source}" expect
+        run "run" "-c" "${source}" expect
+        run "build" "-c" "${source}" "-o" "output" expect
+    }
+    case private "Point to the imported function when a later field is private"
+        `import "bridge.jhp" { uncalibrated as data }`
+        status 1 diagnostic "<command>:1:23: error: Script cannot copy private field offset"
+    case generic "Keep field visibility when specializing a generic record"
+        `import "bridge.jhp" { boxed }`
+        status 1 diagnostic "<command>:1:23: error: Script cannot copy private field payload"
+    case pointer "Check privacy before the type of a private field"
+        `import "bridge.jhp" { pointer_box }`
+        status 1 diagnostic "<command>:1:23: error: Script cannot copy private field payload"
+    case signature "Check the native implementation even when the import is unused"
+        `import "broken.jhp" { read }`
+        status 1 diagnostic "broken.jhp:2:12: error: module broken.jhp does not implement Gauge: missing member sample"
 }

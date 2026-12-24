@@ -16,6 +16,37 @@ pub fn limits() -> Pair(i64, bool) {
     Pair(i64, bool) { left: -9223372036854775808, right: true }
 }
 
+signature Gauge {
+    type Reading
+    fn sample(raw: i64) -> Reading
+    fn value(r: Reading) -> i64
+}
+
+module Sensor {
+    pub struct Reading { raw: i64, private offset: i64 }
+    pub fn sample(raw: i64) -> Reading { Reading { raw: raw, offset: 2 } }
+    pub fn value(r: Reading) -> i64 { r.raw + r.offset }
+}
+
+implements Gauge for Sensor
+
+module Readout(comptime gauge: Gauge) {
+    pub fn read(raw: i64) -> i64 { gauge.value(gauge.sample(raw)) }
+}
+
+module Local = Readout(Sensor)
+
+pub fn calibrated(raw: i64) -> Pair(i64, bool) {
+    let n = Local.read(raw)
+    Pair(i64, bool) { left: n, right: n >= 0 }
+}
+
+pub fn uncalibrated() -> Sensor.Reading { Sensor.sample(40) }
+
+pub struct Box(T) { private payload: T }
+pub fn boxed() -> Box(i64) { Box(i64) { payload: 42 } }
+pub fn pointer_box() -> Box(*u8) { Box(*u8) { payload: null } }
+
 pub fn inputs(text: CString, first: u8, args: Argv, empty: Argv) -> bool {
     if empty.len != 0 || empty.data[0] != null { return false }
     if args.len != 3 || args.data[args.len] != null || args.data[2][0] != 0 { return false }

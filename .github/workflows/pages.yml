@@ -20,13 +20,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: jihoop-lang/jbuild@478181d503112d52f253dd251221edd4ea0211b6 # Jihoop 0.13.0
+      - uses: jihoop-lang/jbuild@89bc47f8b50cfe8554e2c8e4106b6cf7b45bc650 # Jihoop 0.16.0
         with:
           script: 'false'
+      - name: Resolve the compiler from the local Jihoop checkout
+        working-directory: compiler
+        run: jihoop fetch --local jihoop ../out/tools/jihoop
       - name: Check CLI, REPL, standalone builds and Git packages
-        run: jbuild test
+        run: env -u JIHOOP jbuild test
       - name: Verify manuals, installers and browser examples
-        run: jbuild test site
+        run: env -u JIHOOP jbuild test site
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-archives
