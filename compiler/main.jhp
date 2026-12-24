@@ -23,10 +23,13 @@ import "@jihoop/proof/separation.jhp" as separation
 import "@jihoop/proof/core.jhp" as carry
 import "@jihoop/proof/vc.jhp" as vc
 import "@jihoop/proof/image.jhp" as carrying_image
+import "@jihoop/compiler/lsp/server.jhp" as lsp
 
 include "@jihoop/compiler/driver.jhp"
+include "@jihoop/compiler/format.jhp"
 include "@jihoop/compiler/c/driver.jhp"
 include "script/compiler.jhp"
+include "script/editor.jhp"
 include "script/expr.jhp"
 include "script/comprehension.jhp"
 include "script/statements.jhp"
@@ -40,6 +43,7 @@ fn usage(fd: i64) {
     put(fd, "       jihoop-script [run] -c CODE [-- ARG ...]\n")
     put(fd, "       jihoop-script [run] - [-- ARG ...]\n")
     put(fd, "       jihoop-script check [FILE.jhps]\n")
+    put(fd, "       jihoop-script lsp [--stdio]\n")
     put(fd, "       jihoop-script build [--target ARCH] [FILE.jhps] [-o PROGRAM]\n")
     put(fd, "       jihoop-script emit-core FILE.jhps\n")
     put(fd, "       jihoop-script repl\n")
@@ -71,8 +75,17 @@ fn invalid() -> i64 {
 fn command(a: *Arena, argc: i64, argv: **u8) -> i64 {
     if argc < 2 { return invalid() }
     var cmd = argv[1]
+    if equal(cmd, "lsp") && (argc == 2 || (argc == 3 && equal(argv[2], "--stdio"))) {
+        return lsp.serve(a, argv + argc + 1, true)
+    }
+    if argc == 3 && HOST_TARGET != WASM32 {
+        if equal(cmd, "--lsp-check") || equal(cmd, "--lsp-project") {
+            return sc_editor_check(a, argv[2], argv + argc + 1, equal(cmd, "--lsp-project"))
+        }
+        if equal(cmd, "--lsp-format") && equal(argv[2], "-") { return format_command(argc, argv) }
+    }
     if argc == 2 && equal(cmd, "--help") { usage(1); return 0 }
-    if argc == 2 && equal(cmd, "--version") { println("jihoop-script 0.2.0"); return 0 }
+    if argc == 2 && equal(cmd, "--version") { println("jihoop-script 0.3.0"); return 0 }
     if argc == 2 && equal(cmd, "repl") { return sc_repl(a, argv) }
     if argc == 2 && equal(cmd, "--check-repl") { return sc_check_repl(a, argv + argc + 1) }
     if equal(cmd, "doc") { return documentation(a, argc, argv, "jihoop-script") }

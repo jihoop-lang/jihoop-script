@@ -78,9 +78,7 @@ fn sc_keep_imports(a: *Arena, p: *Script, previous: *ScriptFile) {
 }
 
 fn sc_session(a: *Arena, env: **u8) -> *Script {
-    let p = new_script(a)
-    p.project = project_for(a, env, null, false, null)
-    p.owner = p.project.root
+    let p = new_script(a, project_for(a, env, null, false, null))
     p.repl = true
     p
 }

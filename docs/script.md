@@ -73,6 +73,28 @@ with `jihoop-script` on PATH, use `#!/usr/bin/env jihoop-script` as the first li
 relative to the working directory in these modes. `-c` leaves standard input
 available to the script. Diagnostics use `<command>` or `<stdin>`.
 
+## Language server
+
+With a native build, set the editor's LSP command to `jihoop-script lsp --stdio`.
+Use an absolute path to `out/jihoop-script` if you built from source. Register
+`.jhps` as `jihoop-script` and `.jhp` as `jihoop` and use the same server
+session for both. The server uses standard input and output. The `--stdio`
+flag is optional. Open local files with `file:` URIs. The default position
+encoding is UTF-16. Clients can also negotiate UTF-8.
+
+Open [native.jhps](../examples/script/native.jhps) and go to the definition of
+`square` in the pipeline. The editor opens [math.jhp](../examples/script/math.jhp).
+Change that declaration without saving and the import in the script should
+show an error. Undo to clear the diagnostic. Checks use local dependencies
+and the current buffer contents without executing the script.
+
+The server reports the first compiler error and supports hover, completion,
+signature help, definitions, references, highlights, symbols and rename.
+It follows imports and local aliases. Workspace symbols cover open documents.
+For a rename, open the declaration and any files that need edits. The server
+checks each proposed change before returning edits. Formatting is available
+for `.jhp` files only. The WASI build does not start a language server.
+
 ## Bindings and control flow
 
 Use `let` for a fixed binding and `var` for one you can reassign.

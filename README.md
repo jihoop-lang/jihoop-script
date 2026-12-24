@@ -14,7 +14,7 @@ from the first line, try expressions in a REPL, import functions written in
 
 With [jpm](https://github.com/jihoop-lang/jpm) 0.2.0 on Linux x86-64 or ARM64,
 Apple Silicon macOS or Windows x64, run
-`jpm install jihoop-script --tag v0.2.0`. The [release recipe](release.jbuild)
+`jpm install jihoop-script --tag v0.3.0`. The [release recipe](release.jbuild)
 ships the compiler, its matching libraries and the offline manual.
 Use `--source` to build the same version locally with jbuild 0.2.0.
 
@@ -61,7 +61,7 @@ and [native calls](examples/script/native.jhps). Existing scripts use
 ## Build from source
 
 Use [jbuild](https://github.com/jihoop-lang/jbuild) on Linux x86-64 or AArch64 with Git, gzip and standard shell utilities.
-The first build fetches the [pinned Jihoop 0.16.1 sources](compiler/jihoop.lock).
+The first build fetches the [pinned Jihoop 0.17.0 sources](compiler/jihoop.lock).
 The build uses the seed in that checkout even if an older compiler is on
 `PATH`. Set `JIHOOP` to choose a compatible compiler explicitly. Later builds
 can use the cached sources offline.
@@ -79,6 +79,11 @@ jbuild build desktop
 `jbuild build dist` builds all five targets. To cross-compile a script,
 use `jihoop-script build --target x86_64-windows demo.jhps -o demo.exe`.
 See [target names and aliases](docs/script.md#check-and-build).
+
+To use the [language server](docs/script.md#language-server) in this build,
+configure your editor to start `out/jihoop-script lsp --stdio` for both
+`.jhps` and `.jhp` files. Open [native.jhps](examples/script/native.jhps)
+and jump from `square` in the pipeline to its Jihoop definition.
 
 Use `jbuild test --list` to see every case and its location in the [test plan](build.jbuild).
 Read the setup and expectations with `jbuild test --show language/argv`.

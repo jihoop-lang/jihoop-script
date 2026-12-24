@@ -40,6 +40,8 @@ struct ScriptScope {
 
 struct ScriptName {
     name: *u8
+    site: *Token
+    signature: *u8
     slot: i64
     level: i64
     writable: bool
@@ -72,6 +74,7 @@ struct ScriptNative {
     owner: *Package
     path: *Token
     name: *Token
+    local_name: *Token
     pc: i64
     alias: *u8
     target: *Module
@@ -294,6 +297,7 @@ fn sc_bind(p: *Script, site: *Token, name: *u8, writable: bool, annotation: i64)
     }
     let b = alloc_one(ScriptName, a)
     b.name = spelling
+    if p.project.overlay != null { b.site = site }
     b.slot = scope.slots
     b.level = scope.level
     b.writable = writable
@@ -310,7 +314,10 @@ fn sc_lookup(p: *Script, site: *Token) -> *ScriptName {
     while scope != null {
         var b = scope.names
         while b != null {
-            if equal(b.name, site.text) { return b }
+            if equal(b.name, site.text) {
+                if site.src.index != null { sc_index_use(p, site, b) }
+                return b
+            }
             b = b.next
         }
         scope = scope.outer
@@ -322,6 +329,7 @@ fn sc_lookup(p: *Script, site: *Token) -> *ScriptName {
     b.arity = p.builtins.entries[id].arity
     b.builtin = id
     b.slot = -1
+    if site.src.index != null { sc_index_builtin(p, site, &p.builtins.entries[id]) }
     return b
 }
 
@@ -388,9 +396,11 @@ fn sc_memory(a: *Arena, path: *u8, text: *u8) -> *Source {
     return s
 }
 
-fn new_script(a: *Arena) -> *Script {
+fn new_script(a: *Arena, project: *Project) -> *Script {
     let p = alloc_one(Script, a)
     p.mem = a
+    p.project = project
+    p.owner = project.root
     p.builtins = bi.registry(a)
     p.scan = arena()
     p.floats = script_vm.float_scratch(a)

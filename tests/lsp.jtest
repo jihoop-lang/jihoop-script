@@ -1,0 +1,119 @@
+group lsp "Jihoop Script language server" {
+    before {
+        use runtime
+        cwd "compiler"
+        prelude `import "@jihoop/testing/lsp.jhps" as l
+let bin = env("JIHOOP_SCRIPT")
+let tmp = env("JBUILD_TMP")
+let base = "file://" + tmp + "/"`
+    }
+
+    test unicode "Resolve interpolated parameters and rename a Korean function without running the script" {
+        script `
+            let uri = base + "demo.jhps"
+            let marker = tmp + "/ran"
+            let source = "fn 인사(이름: str) -> str {{ \"안녕 {{이름}}\" }}\nlet 값 = 인사(\"😀\")\nprintln(값)\nwrite_text({json_stringify(marker)}, \"ran\")"
+            let msgs = l.session(bin, [l.opened(uri, source),
+                l.query(1, "hover", uri, 1, 8), l.query(2, "definition", uri, 0, 29),
+                l.query(3, "rename", uri, 1, 8, {"newName": "안내"}), l.query(4, "completion", uri, 2, 3),
+                l.query(5, "signatureHelp", uri, 1, 11), l.query(6, "formatting", uri),
+                l.query(7, "documentSymbol", uri), l.query(8, "completion", uri, 1, 0)])
+            assert(l.diagnostics(msgs, uri)[0].diagnostics == [], str(msgs[0]))
+            assert(l.result(msgs, 1).contents.value == "fn 인사(이름: str) -> str")
+            assert(l.result(msgs, 2).range == l.span(0, 6, 8))
+            let edits = l.result(msgs, 3).changes[uri]
+            assert([e.range for e in edits] == [l.span(0,3,5), l.span(1,8,10)])
+            assert([e.newText for e in edits] == ["안내","안내"])
+            assert("println" in [c.label for c in l.result(msgs, 4)])
+            assert(l.result(msgs, 5).signatures[0].parameters[0].label == "이름: str")
+            assert(l.result(msgs, 6) == null && [s.name for s in l.result(msgs, 7)] == ["인사","값"])
+            assert(!("이름" in [c.label for c in l.result(msgs, 8)]))
+            assert(!exists(marker) && !exists(tmp + "/demo.jhps"))
+        `
+    }
+
+    test modules "Complete public members, follow both import styles and preserve local aliases" {
+        script `
+            let lib = base + "math.jhps"
+            let uri = base + "main.jhps"
+            let code = "import \"math.jhps\" as m\nimport \"math.jhps\" {{ answer as inc }}\nprintln(m.answer(inc(4)))\n"
+            let msgs = l.session(bin, [l.opened(lib, "pub fn answer(값: int) -> int {{ 값 + 1 }}\nlet hidden = 50"),
+                l.opened(uri, code), l.query(1, "definition", uri, 2, 12), l.query(2, "definition", uri, 2, 18),
+                l.query(3, "completion", uri, 2, 10), l.query(4, "rename", lib, 0, 10, {"newName": "nextValue"}),
+                l.query(5, "definition", uri, 2, 8), l.query(6, "hover", uri, 2, 12),
+                l.changed(uri, 2, [{"text": code.replace("m.answer", "m.hidden")}]),
+                l.changed(uri, 3, [{"text": code}])])
+            let ds = l.diagnostics(msgs, uri)
+            assert([len(d.diagnostics) for d in ds] == [0, 1, 0], str(ds))
+            assert("private script name hidden" in ds[1].diagnostics[0].message)
+            assert(l.result(msgs, 1) == {"uri": lib, "range": l.span(0, 7, 13)})
+            assert(l.result(msgs, 2) == l.result(msgs, 1))
+            assert([c.label for c in l.result(msgs, 3)] == ["answer"])
+            let edits = l.result(msgs, 4).changes
+            assert(len(edits[lib]) == 1 && [e.range.start.line for e in edits[uri]] == [1, 2])
+            assert(l.result(msgs, 5).uri == lib && "값: int" in l.result(msgs, 6).contents.value)
+        `
+    }
+
+    test native "Follow the real pipeline example into Jihoop and inspect prelude and builtin signatures" {
+        script `
+            let root = env("JBUILD_ROOT") + "/examples/script/"
+            let uri = "file://" + root + "native.jhps"
+            let lib = "file://" + root + "math.jhp"
+            let msgs = l.session(bin, [l.opened(uri, read_text(root + "native.jhps")),
+                l.query(1, "definition", uri, 3, 42), l.query(2, "definition", uri, 3, 27),
+                l.query(3, "hover", uri, 3, 41), l.query(4, "hover", uri, 3, 23),
+                l.query(5, "hover", uri, 3, 4), l.query(6, "references", uri, 3, 41,
+                    {"context": {"includeDeclaration": true}}), l.query(7, "prepareRename", uri, 3, 41)])
+            assert(msgs[0].params.diagnostics == [], str(msgs[0]))
+            assert(l.result(msgs, 1) == {"uri": lib, "range": l.span(0, 7, 13)})
+            assert(l.result(msgs, 2) == {"uri": lib, "range": l.span(1, 7, 11)})
+            assert(l.result(msgs, 3).contents.value == "fn square(n: i64) -> i64")
+            assert("fn filter(items, keep: fn)" in l.result(msgs, 4).contents.value)
+            assert(l.result(msgs, 5).contents.value.starts_with("fn println("))
+            assert(len(l.result(msgs, 6)) == 3 && l.result(msgs, 7) == null)
+        `
+    }
+
+    test partial "Help with an unfinished native call and reject a rename that captures a builtin" {
+        script `
+            let lib = base + "lib.jhp"
+            let uri = base + "main.jhps"
+            let native = "pub fn twice(x: i64) -> i64 {{ x + x }}"
+            let source = "import \"lib.jhp\" {{ twice }}\ntwice("
+            let msgs = l.session(bin, [l.opened(lib, native), l.opened(uri, source),
+                l.query(1, "signatureHelp", uri, 1, 6),
+                l.changed(uri, 2, [{"text": "let x = 3\nprintln(x)"}]),
+                l.query(2, "rename", uri, 0, 4, {"newName": "println"})])
+            let ds = l.diagnostics(msgs, uri)
+            assert(len(ds) == 2 && ds[0].diagnostics[0].range == l.span(1, 6, 6) && ds[1].diagnostics == [])
+            assert(l.result(msgs, 1).signatures[0].label == "fn twice(x: i64) -> i64")
+            assert(msgs[-1].id == 2 && msgs[-1].error.code == -32803)
+        `
+    }
+
+    test bridge "Recheck Script after native changes, format Jihoop and rename across the bridge" {
+        script `
+            let lib = base + "lib.jhp"
+            let uri = base + "main.jhps"
+            let native = "pub fn square(n:i64)->i64{{n*n}}"
+            let source = "import \"lib.jhp\" {{ square }}\nprintln(square(4))\n"
+            let msgs = l.session(bin, [l.opened(lib, native), l.opened(uri, source),
+                l.query(1, "definition", uri, 1, 10), l.query(2, "formatting", lib),
+                l.query(3, "rename", uri, 1, 10, {"newName": "squared"}),
+                l.changed(lib, 2, [{"text": native.replace("square","other")}]),
+                l.changed(lib, 3, [{"text": native}]), l.changed(uri, 2, [{"text": source.replace("(4)", "()")}]),
+                l.changed(uri, 3, [{"text": source}])])
+            let ds = l.diagnostics(msgs, uri)
+            assert([len(d.diagnostics) for d in ds] == [0,1,0,1,0], str(ds))
+            assert("does not export square" in ds[1].diagnostics[0].message)
+            assert(ds[1].diagnostics[0].range == l.span(0,19,25))
+            assert("wrong number of arguments" in ds[3].diagnostics[0].message)
+            assert(l.result(msgs, 1).uri == lib && "n * n" in l.result(msgs, 2)[0].newText)
+            let edits = l.result(msgs, 3).changes
+            assert(edits[lib][0].newText == "squared")
+            assert([e.range for e in edits[uri]] == [l.span(0,19,25), l.span(1,8,14)])
+            assert(!exists(tmp + "/lib.jhp"))
+        `
+    }
+}

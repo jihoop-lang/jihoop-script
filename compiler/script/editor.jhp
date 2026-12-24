@@ -1,0 +1,110 @@
+// Share the native server and its snapshot loader. Just as for "check",
+// compiling a Script never executes its top level or the generated bridge.
+fn sc_editor_check(a: *Arena, path: *u8, env: **u8, project: bool) -> i64 {
+    let opt = editor_options(a, path, env, project)
+    if script_path(path) {
+        let p = sc_program(a, path, null, opt.project)
+        if p.natives != null { sc_compile(a, opt, p, true); }
+    } else { compile_sources(a, opt, alloc_one(COptions, a), true); }
+    facts.finish(opt.project.overlay.index)
+    0
+}
+
+fn sc_builtin_entry(p: *Script, site: *Token, name: *u8, signature: *u8, kind: i64) {
+    var rec = zeroed(facts.Record)
+    rec.tag = facts.BUILTIN
+    rec.site = index_span(site)
+    rec.kind = kind
+    rec.name = name
+    rec.detail = signature
+    facts.emit(p.project.overlay.index, &rec)
+}
+
+// The builtin registry owns argument names, optional slots and variadics.
+fn sc_index_builtin(p: *Script, site: *Token, row: *bi.Signature) {
+    let b = buffer(p.mem)
+    append_string(b, "fn ")
+    append_string(b, row.name)
+    push(b, 40)
+    var arg = row.params
+    if arg == null { append_string(b, "...") }
+    else {
+        var i = 0
+        while i < (row.arity >> 16) {
+            if i > 0 { append_string(b, ", ") }
+            append_string(b, arg)
+            if accepts(row.arity, i) { append_string(b, " = …") }
+            arg = arg + length(arg) + 1
+            i += 1
+        }
+    }
+    push(b, 41)
+    sc_builtin_entry(p, site, row.name, as_c_string(b), facts.FUNCTION)
+}
+
+fn sc_index_use(p: *Script, t: *Token, b: *ScriptName) {
+    if b.site == null { sc_builtin_entry(p, t, b.name, "let args: list", facts.VARIABLE) }
+    else if b.site.src.index == null {
+        sc_builtin_entry(p, t, b.name, b.signature, facts.FUNCTION)
+    } else { index_reference(t, b.site) }
+}
+
+fn sc_index_prelude(p: *Script) {
+    var i = 0
+    while i < p.builtins.count {
+        sc_index_builtin(p, null, &p.builtins.entries[i])
+        i += 1
+    }
+    var name = p.prelude
+    while name != null {
+        sc_index_use(p, null, name)
+        name = name.next
+    }
+}
+
+fn sc_index_variable(p: *Script, b: *ScriptName) {
+    if !index_name(b.site) { return }
+    let prefix = if b.writable { "var " } else { "let " }
+    var detail = join(p.mem, prefix, b.name)
+    if b.annotation != S_ANY { detail = join(p.mem, detail, join(p.mem, ": ", type_name(b.annotation))) }
+    let limit = if b.level == 0 { 0 } else { b.site.src.len + 1 }
+    index_declaration(b.site, facts.VARIABLE, detail, 0, limit, null)
+}
+
+fn sc_index_function(p: *Script, name: *ScriptName) {
+    if name != null && name.site != null {
+        let start = index_offset(name.site)
+        let stop = index_offset(p.tok)
+        name.signature = join(p.mem, "fn ", index_title(p.mem, name.site.src, start, stop))
+        let limit = if name.level == 0 { 0 } else { name.site.src.len + 1 }
+        index_declaration(name.site, facts.FUNCTION, name.signature, stop, limit, null)
+    }
+    if p.source.index == null { return }
+    var param = p.scope.names
+    while param != null {
+        sc_index_variable(p, param)
+        param = param.next
+    }
+}
+
+// Script parses one token at a time. Close the range only after seeing
+// the end of a function, catch block, loop, lambda or comprehension.
+fn sc_index_scope_end(p: *Script) {
+    if p.source.index == null { return }
+    // The next token may be on the next line, outside this scope.
+    var end = index_offset(p.tok)
+    if p.prev != null && p.prev.src == p.source {
+        let last = index_span(p.prev)
+        end = last.start + last.size
+        if spelled(p.prev, "}") { end = last.start }
+    }
+    var b = p.scope.names
+    while b != null {
+        var rec = zeroed(facts.Record)
+        rec.tag = facts.SCOPE
+        rec.site = index_span(b.site)
+        rec.scope = end
+        facts.emit(p.source.index, &rec)
+        b = b.next
+    }
+}

@@ -5,8 +5,12 @@ fn sc_import_native(p: *Script, path: *Token, name: *Token, local_name: *Token) 
     p.count += 1
     f.path = path
     f.name = name
+    f.local_name = local_name
     let b = sc_bind(p, local_name, local_name.text, false, S_FN)
     b.native = f
+    // Keep the imported name available while an unfinished call still
+    // prevents the later native bridge pass from resolving its signature.
+    if name.src.index != null { index_import(local_name, "", local_name.text, name, null) }
     f.pc = sc_pc(p)
     sc_emit(p, local_name, SC_NATIVE, f.id)
     sc_emit(p, local_name, SC_STORE, b.slot)
@@ -142,6 +146,12 @@ fn sc_native_bridge(c: *Compiler, p: *Script, b: *Buffer, f: *ScriptNative) {
         error(f.name, "Script imports require an ordinary public function")
     }
     let func = g.func
+    if f.name.src.index != null {
+        index_reference(f.name, g.token)
+        index_reference(f.local_name, g.token)
+        index_import(f.local_name, "", f.local_name.text, g.token, null)
+        index_directive(f.path, f.target.source)
+    }
     append_string(b, "if id == ")
     append_int(b, f.id)
     append_string(b, " {\n")
@@ -213,9 +223,8 @@ fn sc_no_native(m: *script_vm.Machine, id: i64, args: *script_vm.Value) -> scrip
 }
 
 fn sc_program(a: *Arena, path: *u8, source: *Source, project: *Project) -> *Script {
-    let p = new_script(a)
-    p.project = project
-    p.owner = project.root
+    let p = new_script(a, project)
+    if project.overlay != null { sc_index_prelude(p) }
     // Only actual files participate in alias and output protection.
     if source == null { sc_source(p, sc_file(p, path, null).source) }
     else { sc_source(p, source) }

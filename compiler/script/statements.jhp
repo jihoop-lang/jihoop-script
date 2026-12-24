@@ -81,6 +81,7 @@ fn sc_function(p: *Script, site: *Token, name: *ScriptName, single: *Token, arro
     }
     let params = sc_parameters(p)
     if name != null { name.arity = arity; name.params = params }
+    sc_index_function(p, name)
     p.function = &function
     // A yield anywhere in this body changes the call result. Leave
     // parameter checks and defaults on the eager side of this boundary.
@@ -105,6 +106,7 @@ fn sc_function(p: *Script, site: *Token, name: *ScriptName, single: *Token, arro
     sc_return(p, site)
     sc_patch(p, start, (params << 32) | sc_pc(p))
     sc_patch(p, start + 1, (arity << 32) | p.scope.slots)
+    sc_index_scope_end(p)
     p.scope = p.scope.outer
     p.function = outer_function
     p.loop = outer_loop
@@ -195,6 +197,7 @@ fn sc_bind_pattern(p: *Script, pat: *ScriptPattern, writable: bool, public: bool
         if nested && spelled(t, "_") { sc_emit(p, t, SC_DROP, 0); return }
         let b = sc_bind(p, t, t.text, writable, pat.kind)
         b.public = public
+        if t.src.index != null { sc_index_variable(p, b) }
         sc_emit(p, t, SC_STORE, b.slot)
         return
     }
@@ -221,6 +224,7 @@ fn sc_close(p: *Script, site: *Token, start: i64, item: *ScriptPattern) {
     if item != null { slots = slots | (1 << 32) }
     sc_patch(p, start, slots)
     sc_emit(p, site, SC_LEAVE, 0)
+    sc_index_scope_end(p)
     p.scope = p.scope.outer
     p.depth -= 1
 }

@@ -9,7 +9,7 @@ fn sc_location(p: *Script, site: *Token, source: *Source) {
 // distinct slots of the shared global frame, even when two files use the
 // same local names. Emit initialization code at the first import only.
 fn sc_file(p: *Script, path: *u8, site: *Token) -> *ScriptFile {
-    let id = source_identity(p.mem, path, site)
+    let id = project_identity(p.mem, p.project, path, site)
     var old = p.files
     while old != null {
         let s = old.source
@@ -20,7 +20,7 @@ fn sc_file(p: *Script, path: *u8, site: *Token) -> *ScriptFile {
         old = old.next
     }
     let file = alloc_one(ScriptFile, p.mem)
-    let s = read_source(p.mem, path)
+    let s = project_source(p.mem, p.project, path, site)
     file.source = s
     s.identity = id
     file.next = p.files
@@ -36,6 +36,7 @@ fn sc_load(p: *Script, path: *Token) -> *ScriptFile {
     var owner = previous
     let name = source_path(p.project, &owner, p.source.path, path)
     let file = sc_file(p, name, path)
+    index_directive(path, file.source)
     if file.names != null { return file }
     if p.depth >= 48 { error(path, "too many levels of script imports") }
     let scope = p.scope
@@ -73,6 +74,7 @@ fn sc_export(p: *Script, members: *ScriptName, name: *Token) -> *ScriptName {
     while original != p.prelude {
         if equal(original.name, name.text) {
             if !original.public { report(name, "private script name ", name.text) }
+            index_reference(name, original.site)
             return original
         }
         original = original.next
@@ -84,6 +86,11 @@ fn sc_export(p: *Script, members: *ScriptName, name: *Token) -> *ScriptName {
 fn sc_import_name(p: *Script, file: *ScriptFile, name: *Token, local_name: *Token) {
     let original = sc_export(p, file.names, name)
     let b = sc_bind(p, local_name, local_name.text, false, original.annotation)
+    if local_name.src.index != null {
+        index_reference(local_name, original.site)
+        index_import(local_name, "", local_name.text, original.site, null)
+        b.site = original.site
+    }
     b.arity = original.arity
     b.params = original.params
     sc_emit(p, name, SC_LOAD, original.slot)
@@ -110,6 +117,14 @@ fn sc_import(p: *Script, site: *Token) {
         // Namespace lookup is static. Members retain their own global
         // slots, including across REPL submissions.
         alias.members = file.names
+        if name.src.index != null {
+            index_directive(name, file.source)
+            var member = file.names
+            while member != p.prelude && member != null {
+                if member.public { index_import(name, name.text, member.name, member.site, null) }
+                member = member.next
+            }
+        }
         p.scope.slots -= 1
         return
     }

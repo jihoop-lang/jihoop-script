@@ -1,5 +1,5 @@
 package "jihoop-script" {
-    version "0.2.0"
+    version "0.3.0"
     entry "main.jhp"
 }
-dep jihoop git "https://github.com/jihoop-lang/jihoop.git" rev "c7dd2a30c87af0664d8d7646822f1a311b85ca6d"
+dep jihoop git "https://github.com/jihoop-lang/jihoop.git" rev "181b109ef785f065f90a0bffd899575729acaf91"
