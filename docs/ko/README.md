@@ -10,8 +10,9 @@ Apple Silicon macOS와 Windows x64에서는 운영체제에 맞는
 파일은 `jihoop-script.exe`입니다. 독립 실행 파일을 만들 때는
 [빌드 대상 이름](script.md#검사와-빌드)을 참고하세요.
 
-리눅스에서 jpm을 쓴다면 `jpm install jihoop-script --tag v0.1.0`으로 컴파일러와
-라이브러리, 오프라인 설명서를 설치합니다. jbuild로 직접 빌드하려면
+Linux x86-64와 ARM64, Apple Silicon macOS, Windows x64에서 jpm 0.2.0을
+쓴다면 `jpm install jihoop-script --tag v0.2.0`으로 컴파일러와 라이브러리,
+오프라인 설명서를 설치합니다. jbuild 0.2.0으로 직접 빌드하려면
 `--source`를 붙이세요.
 
 ## 스크립트 작성하기

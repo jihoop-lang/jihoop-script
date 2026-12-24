@@ -1,3 +1,5 @@
+target "aarch64-macos"
+target "x86_64-windows"
 manifest "compiler"
 stdlib "@jihoop/lib"
 tree "@jihoop/lib" "lib"

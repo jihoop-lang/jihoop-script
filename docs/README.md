@@ -11,9 +11,9 @@ For macOS on Apple Silicon or Windows x64, extract the corresponding
 uses `jihoop-script.exe`. See [target names](script.md#check-and-build)
 for standalone builds.
 
-On Linux with jpm, run `jpm install jihoop-script --tag v0.1.0` to install the
-compiler, libraries and offline manual. Add `--source` to build locally
-with jbuild.
+With jpm 0.2.0 on Linux x86-64 or ARM64, Apple Silicon macOS or Windows x64,
+run `jpm install jihoop-script --tag v0.2.0` to install the compiler, libraries
+and offline manual. Add `--source` to build locally with jbuild 0.2.0.
 
 ## Writing scripts
 

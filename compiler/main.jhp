@@ -72,7 +72,7 @@ fn command(a: *Arena, argc: i64, argv: **u8) -> i64 {
     if argc < 2 { return invalid() }
     var cmd = argv[1]
     if argc == 2 && equal(cmd, "--help") { usage(1); return 0 }
-    if argc == 2 && equal(cmd, "--version") { println("jihoop-script 0.1.0"); return 0 }
+    if argc == 2 && equal(cmd, "--version") { println("jihoop-script 0.2.0"); return 0 }
     if argc == 2 && equal(cmd, "repl") { return sc_repl(a, argv) }
     if argc == 2 && equal(cmd, "--check-repl") { return sc_check_repl(a, argv + argc + 1) }
     if equal(cmd, "doc") { return documentation(a, argc, argv, "jihoop-script") }
