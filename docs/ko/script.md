@@ -617,10 +617,15 @@ println(json_stringify({"total": total}))  // {"total":42}
 `{"binary": true}`일 때는 기대값에 바이트열과 UTF-8 문자열을 모두 쓸 수 있습니다.
 불일치하면 명령과 종료 코드, 두 출력의 앞뒤 일부를 담은 오류를 냅니다.
 
-`image_code_size(read_bytes(file), target)`은 컴파일 결과를 검사하고 크기 비교에
-쓰는 바이트 수를 반환합니다. `"x86_64"`와 `"aarch64"`에서는 ELF의 실행 가능한
-로드 세그먼트가 하나인지 확인하고 그 크기를 셉니다. `"wasm32"`에서는 버전 1
-헤더를 확인하고 모듈 전체의 크기를 셉니다.
+`check_image(read_bytes(file), target)`은 Jihoop 컴파일 결과를 검사하고 원본
+바이트열을 반환합니다. [빌드 대상 이름과 짧은 별칭](#검사와-빌드)을 모두 받습니다.
+예를 들어 Apple Silicon에는 `"aarch64-macos"` 또는 `"macos"`를 사용하세요.
+네이티브 대상에서는 아키텍처, 파일 범위와 진입점을 검사합니다. WASI에서는
+WebAssembly 버전 1 헤더를 확인합니다.
+
+`image_code_size(read_bytes(file), target)`은 리눅스에서는 ELF의 실행 가능한 로드
+세그먼트, macOS에서는 Mach-O의 `__text` 섹션, Windows에서는 패딩을 제외한
+PE32+의 `.text` 섹션, WASI에서는 모듈 전체의 바이트 수를 반환합니다.
 
 `with_cleanup(body)`는 `body(defer)`를 호출합니다. 자원을 얻을 때마다
 `let close = defer(close_fd, fd)`처럼 정리할 동작을 등록하세요. `close()`를

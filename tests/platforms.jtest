@@ -56,22 +56,21 @@ group platforms "Native execution and cross-compilation" {
     test aliases "Produce identical standalone programs from each qualified target and its short name" {
         script `
             import "testing/commands.jhps" { compiler, work, expect }
+            import "@std/testing.jhps" { check_image }
             let targets = [
-                ["x86_64-linux", "x86_64", b"\x7fELF"],
-                ["aarch64-linux", "aarch64", b"\x7fELF"],
-                ["aarch64-macos", "macos", b"\xcf\xfa\xed\xfe"],
-                ["x86_64-windows", "windows", b"MZ"],
-                ["wasm32-wasi", "wasm32", b"\0asm"]
+                ["x86_64-linux", "x86_64"], ["aarch64-linux", "aarch64"],
+                ["aarch64-macos", "macos"], ["x86_64-windows", "windows"],
+                ["wasm32-wasi", "wasm32"]
             ]
             let help = expect([compiler, "--help"], stdout=null).stdout
-            for target, short, magic in targets {
+            for target, short in targets {
                 assert(target in help)
                 for name in [target, short] {
                     expect([compiler, "build", "--offline", "--target", name,
                             "examples/script/native.jhps", "-o", "{work}/{name}"])
                 }
-                let image = read_bytes("{work}/{target}")
-                assert(image.starts_with(magic) && image == read_bytes("{work}/{short}"))
+                let image = check_image(read_bytes("{work}/{target}"), target)
+                assert(image == read_bytes("{work}/{short}"))
             }
         `
     }

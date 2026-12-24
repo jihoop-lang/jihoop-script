@@ -39,7 +39,14 @@ pub fn run_checked(argv: list, options = null, status = 0, stdout = null, diagno
     result
 }
 
-fn linux_headers(data, target) {
+fn short_target(target) {
+    let names = {"x86_64-linux": "x86_64", "aarch64-linux": "aarch64",
+                 "x86_64-windows": "windows", "aarch64-macos": "macos", "wasm32-wasi": "wasm32"}
+    names.get(target, target)
+}
+
+fn linux_headers(data, name) {
+    let target = short_target(name)
     let machines = {"aarch64": 183, "x86_64": 62}
     assert(target in machines, "unknown image target {target}")
     fn field(offset, size) { int_from_bytes(data[offset:offset + size], "little") }
@@ -73,10 +80,95 @@ pub fn check_linux_image(data: bytes, target: str) -> bytes {
     data
 }
 
-// Compare Jihoop and Script compiler outputs without counting the ELF data
-// segment or page alignment. Wasm measurements use the entire module.
+// The Jihoop PE writer maps sections at their file offsets. VirtualSize
+// excludes the padding that SizeOfRawData includes at the end of .text.
+fn pe_code_size(data) {
+    fn field(offset, size = 4) { int_from_bytes(data[offset:offset + size], "little") }
+    assert(len(data) >= 64 && data.starts_with(b"MZ"), "invalid PE header")
+    let pe = field(60)
+    let optional = pe + 24
+    let table = optional + 240
+    assert(pe >= 64 && table <= len(data) && data[pe:pe+4] == b"PE\0\0" &&
+           field(pe+4, 2) == 0x8664 && field(pe+20, 2) == 240 &&
+           (field(pe+22, 2) & 0x2002) == 2 && field(optional, 2) == 0x20b,
+           "expected an x64 PE32+ executable")
+    let count = field(pe+6, 2)
+    assert(count > 0 && table + count * 40 <= len(data), "invalid PE section table")
+    let entry = field(optional+16)
+    var result = null
+    var end = table + count * 40
+    for i in range(count) {
+        let section = table + i * 40
+        let size, address, padded, offset = [field(section+j) for j in [8, 12, 16, 20]]
+        assert(offset >= end && offset == address && size <= padded && offset + padded <= len(data),
+               "invalid PE section extent")
+        end = offset + padded
+        let flags = field(section+36)
+        if (flags & 0x20000000) != 0 {
+            assert(result == null && data[section:section+8] == b".text\0\0\0" &&
+                   (flags & 0xc0000000) == 0x40000000, "invalid executable PE section")
+            assert(address <= entry && entry < address + size, "PE entry outside code")
+            result = size
+        }
+    }
+    assert(result != null, "missing PE code section")
+    result
+}
+
+// __TEXT also contains constants. Count only __text and require LC_MAIN
+// to point into that section. Check the bounds of every load command.
+fn macho_code_size(data) {
+    fn field(offset, size = 4) { int_from_bytes(data[offset:offset + size], "little") }
+    assert(len(data) >= 32 && field(0) == 0xfeedfacf && field(4) == 0x0100000c && field(12) == 2,
+           "expected an arm64 Mach-O executable")
+    let count = field(16)
+    let end = 32 + field(20)
+    assert(end <= len(data) && count * 8 <= end - 32, "invalid Mach-O command table")
+    var pos = 32
+    var entry = null
+    var code = null
+    var size = 0
+    for i in range(count) {
+        assert(pos + 8 <= end, "missing Mach-O command")
+        let command = field(pos)
+        let length = field(pos+4)
+        assert(length >= 8 && length % 8 == 0 && pos + length <= end, "invalid Mach-O command size")
+        if command == 0x19 {
+            assert(length >= 72 && length == 72 + 80 * field(pos+64), "invalid Mach-O section table")
+            let offset = field(pos+40, 8)
+            let extent = field(pos+48, 8)
+            assert(offset >= 0 && extent >= 0 && offset <= len(data) - extent, "invalid Mach-O segment extent")
+            if (field(pos+60) & 4) != 0 {
+                assert(field(pos+60) == 5 && data[pos+8:pos+15] == b"__TEXT\0", "invalid executable Mach-O segment")
+                for j in range(field(pos+64)) {
+                    let section = pos + 72 + 80 * j
+                    if data[section:section+7] == b"__text\0" {
+                        assert(code == null, "multiple Mach-O code sections")
+                        code = field(section+48)
+                        size = field(section+40, 8)
+                        assert(size > 0 && code >= end && code >= offset && code <= offset + extent - size,
+                               "invalid Mach-O code extent")
+                    }
+                }
+            }
+        } else if command == 0x80000028 {
+            assert(length == 24 && entry == null, "invalid Mach-O entry command")
+            entry = field(pos+8, 8)
+        }
+        pos += length
+    }
+    assert(pos == end && code != null, "invalid Mach-O code section")
+    assert(entry != null && code <= entry && entry < code + size, "Mach-O entry outside code")
+    size
+}
+
+// Compare Jihoop and Script compiler outputs without counting separate
+// data sections or page alignment. Wasm measurements use the entire module.
 pub fn image_code_size(data: bytes, target: str) -> int {
-    if target == "wasm32" {
+    let name = short_target(target)
+    if name == "macos" { return macho_code_size(data) }
+    if name == "windows" { return pe_code_size(data) }
+    if name == "wasm32" {
         assert(data.starts_with(b"\0asm\x01\0\0\0"), "invalid Wasm header")
         return len(data)
     }
@@ -94,6 +186,14 @@ pub fn image_code_size(data: bytes, target: str) -> int {
     }
     assert(result != null, "missing executable load segment")
     result
+}
+
+// Return the original bytes to allow direct comparisons across hosts.
+pub fn check_image(data: bytes, target: str) -> bytes {
+    let name = short_target(target)
+    if name == "x86_64" || name == "aarch64" { return check_linux_image(data, name) }
+    image_code_size(data, name)
+    data
 }
 
 // Acquire resources in the callback and immediately register how to release

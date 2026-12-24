@@ -120,7 +120,7 @@ group support "Cleanup, subprocess assertions and binary image checks" {
     test images "Measure three targets and reject incorrect machines, headers and truncated segments" {
         script `
             import "bench/image.jhps" { code_bytes }
-            import "@std/testing.jhps" { image_code_size, check_linux_image }
+            import "@std/testing.jhps" { image_code_size, check_image, check_linux_image }
             let root = work
             let output = "{root}/script program"
             let empty_program = "{root}/empty main.jhp"
@@ -129,6 +129,8 @@ group support "Cleanup, subprocess assertions and binary image checks" {
                 let size = code_bytes(compiler, empty_program, target, output)
                 assert(size > 0 && (size == file_size(output)) == (target == "wasm32"))
                 let image = read_bytes(output)
+                let qualified = target + (if target == "wasm32" { "-wasi" } else { "-linux" })
+                assert(check_image(image, qualified) == image && image_code_size(image, qualified) == size)
                 let other = if target == "x86_64" { "aarch64" } else { "x86_64" }
                 assert(try { image_code_size(image, other); false } catch e { "ELF" in e.message })
                 if target != "wasm32" {
@@ -143,6 +145,40 @@ group support "Cleanup, subprocess assertions and binary image checks" {
             }
             assert(try { image_code_size(b"\0asm", "wasm32"); false } catch e { "Wasm" in e.message })
             assert(try { image_code_size(b"", "unknown"); false } catch e { "unknown" in e.message })
+        `
+    }
+    test desktop-images "Measure desktop code sections and reject malformed headers, extents and entry points" {
+        script `
+            import "bench/image.jhps" { code_bytes }
+            import "@std/testing.jhps" { check_image, image_code_size }
+            let source = work + "/program.jhp"
+            let output = work + "/program"
+            write_text(source, 'fn main() -> i64 { 42 }')
+            for target, short, other in [["aarch64-macos", "macos", "windows"],
+                                         ["x86_64-windows", "windows", "macos"]] {
+                let size = code_bytes(compiler, source, target, output)
+                let image = read_bytes(output)
+                assert(check_image(image, target) == image && check_image(image, short) == image)
+                assert(size > 0 && size < len(image) && image_code_size(image, short) == size)
+                assert(try { check_image(image, other); false } catch e { true })
+                assert(try { check_image(image[:32], target); false } catch e { true })
+                assert(try { check_image(image[:-1], target); false } catch e { "extent" in e.message })
+                fn word(pos) { int_from_bytes(image[pos:pos+4], "little") }
+                var entry = 0
+                if short == "windows" {
+                    let pe = word(60)
+                    assert(size == word(pe + 24 + 240 + 8))
+                    entry = pe + 24 + 16
+                } else {
+                    let section = find(image, b"__text\0")
+                    assert(section > 0 && size == word(section + 40))
+                    let command = find(image, b"\x28\x00\x00\x80\x18\x00\x00\x00")
+                    assert(command > 0)
+                    entry = command + 8
+                }
+                let bad = image[:entry] + bytes(4) + image[entry+4:]
+                assert(try { check_image(bad, short); false } catch e { "entry" in e.message })
+            }
         `
     }
 }

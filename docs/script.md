@@ -623,10 +623,15 @@ files and links. Pass a parent directory as the optional second argument.
 It defaults to `"."`. Remove any subdirectories yourself before returning.
 Both helpers return the callback's result on success.
 
-`image_code_size(read_bytes(file), target)` checks a compiler output and returns
-the number of bytes used in the size reports. For `"x86_64"` and `"aarch64"`
-it counts the single executable ELF load segment. For `"wasm32"` it checks
-the version 1 header and counts the entire module.
+`check_image(read_bytes(file), target)` checks a Jihoop compiler output
+and returns the original bytes. It accepts [qualified target names and short
+names](#check-and-build). For example, use `"aarch64-macos"` or `"macos"`
+for Apple Silicon. On native targets it checks the machine, file bounds and
+entry point. On WASI it checks the WebAssembly version 1 header.
+
+`image_code_size(read_bytes(file), target)` measures the executable ELF load
+segment on Linux, the Mach-O `__text` section on macOS, the unpadded PE32+
+`.text` section on Windows and the whole module on WASI.
 
 `check_linux_image(data, target)` verifies the machine, static segments,
 entry point, file bounds and alignment of a Jihoop Linux executable. It
