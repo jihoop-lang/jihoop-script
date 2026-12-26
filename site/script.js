@@ -30,7 +30,7 @@
       else if (keywords.has(name) || (name === 'from' && previous === 'yield' &&
                /^[ \t]+$/.test(text.slice(start, match.index)))) kind = 'kw'
       else if (name === 'true' || name === 'false' || name === 'null') kind = 'num'
-      else if (text[match.index + name.length] === '(') kind = 'fn'
+      else if (text[match.index + name.length] === '(' || text.startsWith('?(', match.index + name.length)) kind = 'fn'
       else continue
       const span = document.createElement('span')
       span.className = kind

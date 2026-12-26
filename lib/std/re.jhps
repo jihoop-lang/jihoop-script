@@ -381,7 +381,7 @@ pub fn findall(pattern, text: str, flags: int = 0) -> list {
     let hits = []
     fn collect(hit) {
         if len(hit.groups) == 0 { hits.push(hit.text); return }
-        let values = [if s == null { "" } else { s } for s in hit.groups]
+        let values = [s ?? "" for s in hit.groups]
         hits.push(if len(values) == 1 { values[0] } else { values })
     }
     each(pattern, text, flags, 0, collect)

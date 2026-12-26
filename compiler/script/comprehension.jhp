@@ -78,11 +78,7 @@ fn sc_clause(p: *Script, head: *ScriptCursor, mode: i64, depth: i64) {
     while sc_eat(p, "if") {
         let test = p.prev
         sc_expr(p, 0);
-        let f = alloc_one(Fixup, p.mem)
-        f.next = skips
-        f.offset = sc_pc(p)
-        skips = f
-        sc_emit(p, test, SC_FALSE, 0)
+        sc_pending_jump(p, test, SC_FALSE, &skips)
     }
     if spelled(p.tok, "for") {
         sc_clause(p, head, mode, depth + 1)
@@ -100,10 +96,7 @@ fn sc_clause(p: *Script, head: *ScriptCursor, mode: i64, depth: i64) {
         }
         sc_restore(p, &end)
     }
-    while skips != null {
-        sc_patch(p, skips.offset, sc_pc(p))
-        skips = skips.next
-    }
+    sc_finish_jumps(p, skips)
     sc_close(p, site, start, item)
     sc_emit(p, site, SC_JUMP, loop)
     sc_patch(p, loop, sc_pc(p))

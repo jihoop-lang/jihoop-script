@@ -1,0 +1,149 @@
+group nullable "Optional access, lazy defaults and nullable annotations" {
+    before { use runtime }
+
+    test defaults "Evaluate fallbacks left to right until the first non-null value" {
+        script `
+            let seen = []
+            fn mark(x) { seen.push(x); x }
+            for value in [false, 0, 0.0, "", b"", [], {}, set()] {
+                assert((mark(value) ?? mark("unused")) == value)
+                assert(seen.pop() == value && len(seen) == 0)
+            }
+            assert((mark(null) ?? mark(0) ?? mark(42)) == 0 && seen == [null, 0])
+            assert((null ?? null) == null)
+            assert((null ?? 2 + 4 * 10) == 42)
+            assert((false ?? true || true) == false)
+            assert((null ?? false || true) == true)
+            assert(([42] ?? [] |> sum()) == 42)
+            assert((null ?? [2, 3] |> sum()) == 5)
+            let row = {"name": null}
+            assert(row.get("name", "guest") == null && (row?.name ?? "guest") == "guest")
+        `
+    }
+
+    test lookup "Read missing keys, negative indices and slices without masking invalid operations" {
+        script `
+            let rows = [null, {}, {"주소": null}, {"주소": []}, {"주소": [{"도시": "서울"}]}]
+            assert([r?.주소?[0]?.도시 ?? "-" for r in rows] == ["-", "-", "-", "-", "서울"])
+            assert({i: r?.주소?[-1]?.도시 for i, r in enumerate(rows)}[4] == "서울")
+            assert({null: 42}?[null] == 42 && {1: 0}?[1.0] == 0)
+            assert("가🌱"?[-1] == "🌱" && "가"?[-2] == null)
+            assert(b"AZ"?[1] == 90 && b"AZ"?[2] == null)
+            assert(range(10)?[-11] == null && range(10)?[-1] == 9)
+            assert([1,2,3]?[::-1] == [3,2,1] && null?[1/0:1/0] == null)
+            assert(null?[1/0].name[1/0] == null)
+            assert(try { (null?.x).name; false } catch e { true })
+            assert(try { {"x":null}?.x.name; false } catch e { true })
+            assert(try { {}?[[]]; false } catch e { "dictionary keys" in e.message })
+            assert(try { [1]?[::0]; false } catch e { "zero" in e.message })
+            assert(try { {1,2}?[0]; false } catch e { "sets do not support indexing" in e.message })
+        `
+    }
+
+    test calls "Skip optional calls, keys, argument spreads and the rest of a guarded chain" {
+        script `
+            let trace = []
+            fn value(x) { trace.push(x); x }
+            fn total(a, b=2) { a + b }
+            assert(value(null)?[value(1)].upper() == null)
+            assert(value(null)?.replace(value("x"), "y") == null)
+            assert(value(null)?(...value([1,2])) == null && trace == [null, null, null])
+            assert(value([42])?[value(0)] == 42 && trace[-2:] == [[42], 0])
+            assert("abc"?.replace("b", "X") == "aXc")
+            assert(total?(b=40, a=2) == 42 && total?(...[40]) == 42)
+            let handlers = {"ok": total}
+            assert((handlers?.ok?(40) ?? 0) == 42 && (handlers?.none?(1/0) ?? 0) == 0)
+            assert(try { [1]?[1/0]; false } catch e { "division by zero" in e.message })
+            assert(try { 5?(1); false } catch e { "expected fn" in e.message })
+        `
+    }
+
+    test initialize "Initialize absent or null entries once and leave other values untouched" {
+        script `
+            let log = []
+            let d = {"n": null, "ok": false}
+            fn table() { log.push("table"); d }
+            fn key() { log.push("key"); "new" }
+            fn make() { log.push("make"); [] }
+            for i in range(2) {
+                table()[key()] ??= make()
+                d.new.push(i)
+            }
+            assert(log == ["table", "key", "make", "table", "key"])
+            d.n ??= 0
+            d.n ??= 1 / 0
+            d.ok ??= 1 / 0
+            assert(d == {"n":0, "ok":false, "new":[0,1]})
+            let xs = [null, ""]
+            xs[1] ??= make()
+            xs[-2] ??= d.new
+            xs[0].push(2)
+            assert(xs == [[0,1,2], ""] && d.new == xs[0])
+            assert(try { xs[2] ??= make(); false } catch e { "out of range" in e.message })
+            assert(try { d[[]] ??= make(); false } catch e { "dictionary keys" in e.message })
+            assert(try { "str"[0] ??= make(); false } catch e { "list or dictionary" in e.message })
+            assert(try { d.failed ??= 1 / 0; false } catch e { "zero" in e.message })
+            assert(!("failed" in d) && len(log) == 5)
+        `
+    }
+
+    test positions "Keep the list position read before the initializer appends or removes items" {
+        script `
+            let xs = [null]
+            fn append() { xs.push("new"); 42 }
+            xs[-1] ??= append()
+            assert(xs == [42, "new"])
+            xs.push(null)
+            fn remove() { xs.pop(); 7 }
+            assert(try { xs[-1] ??= remove(); false } catch e { "index out of range" in e.message })
+            assert(xs == [42, "new"])
+            let counts = {-1: null}
+            counts[-1] ??= 42
+            assert(counts == {-1: 42})
+        `
+    }
+
+    test annotations "Check nullable parameters, returns and assignments, including captured bindings" {
+        script `
+            var n: i64? = null
+            fn remember(x: int? = null) -> int? { n ??= x; n }
+            assert(remember() == null && remember(42) == 42 && remember(7) == 42)
+            assert(try { n = false; false } catch e { "expected int?, got bool" in e.message })
+            assert(n == 42)
+            n = null
+            assert(try { n ??= "bad"; false } catch e { "expected int?" in e.message })
+            assert(n == null)
+            var [s: string?, flag: bool?] = ["hi", null]
+            s, flag = null, false
+            assert(try { s, flag = "changed", 0; false } catch e { "expected bool?" in e.message })
+            assert(s == null && flag == false)
+            let echo = (x: str?) -> str? => x
+            assert(echo(null) == null && echo("ok") == "ok")
+            let lengths: fn? = len
+            assert(lengths?("서울") == 2)
+            assert([x ?? 0 for x: int? in [null, 1]] == [0,1])
+            fn collect(...items: list?) -> generator? { yield from items }
+            let [head, ...tail: list?] = collect(null, 7)
+            assert(head == null && tail == [7])
+        `
+    }
+
+    test generators "Keep pending stores across yields and consume only requested fallbacks" {
+        script `
+            let d = {}
+            fn fill() {
+                d.pending ??= if true { yield "waiting"; 42 }
+                d.pending ??= if true { yield "unused"; 0 }
+                yield d.pending
+            }
+            let g = fill()
+            assert(next(g) == "waiting" && !("pending" in d))
+            assert(sum([i for i in range(12000)]) == 71994000)
+            assert(list(g) == [42] && d.pending == 42)
+            let rows = [null, [2], [null], []]
+            let source = iter([1,3,4,5])
+            let labels = ("{r?[0] ?? next(source):02d}" for r in rows)
+            assert(list(labels) == ["01", "02", "03", "04"] && next(source) == 5)
+        `
+    }
+}

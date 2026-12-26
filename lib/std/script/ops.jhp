@@ -4,6 +4,7 @@ import "@std/arena.jhp" { Arena, alloc, join }
 // Private wire format shared by the Script compiler and its runtime.
 // Each instruction is two little-endian words: line:32, column:24, op:8
 // followed by an operand. Jumps and function entries are instruction indices.
+pub const BYTECODE_VERSION = 2
 pub const SC_END = 0
 pub const SC_INT = 1
 pub const SC_BOOL = 2
@@ -56,6 +57,11 @@ pub const SC_APPLY = 48
 pub const SC_BODY = 49 // after defaults and type checks: 0 function, 1 generator, 2 generator expression
 pub const SC_YIELD = 50
 pub const SC_APPEND = 51 // unpack pattern or (call:32, 0)
+pub const SC_IF_NULL = 52 // keep the receiver and skip the rest of the chain
+pub const SC_GET = 53 // like SC_INDEX, with null for a missing item
+pub const SC_COALESCE = 54 // keep a non-null value, otherwise evaluate the fallback
+pub const SC_IF_SET = 55 // discard the old binding and skip the store if set
+pub const SC_IF_INDEX_SET = 56 // retain the container and key only for a pending store
 // Call checks use 16-bit minimum and fixed counts. The extra bit
 // denotes a trailing rest parameter, encoded by SC_REST_FRAME.
 pub const REST_PARAM = 1 << 32
@@ -78,6 +84,24 @@ pub const S_GENERATOR = 12
 pub const S_FN = 13
 pub const S_BUILTIN = 14
 pub const S_NATIVE = 15
+
+// A nullable annotation still fits in the single byte shared with the
+// REPL parser. Values themselves always carry an ordinary kind.
+pub const NULLABLE = 128
+
+// The compiler knows the type of a rest binding and of a generator
+// result. Use the same rules for those checks and for runtime values.
+pub fn accepts_type(annotation: i64, kind: i64) -> bool {
+    if annotation == S_ANY || annotation == kind { return true }
+    if kind == S_NULL && (annotation & NULLABLE) != 0 { return true }
+    let base = annotation & ~NULLABLE
+    base == kind || (base == S_FN && kind >= S_FN)
+}
+
+pub fn annotation_name(a: *Arena, annotation: i64) -> *u8 {
+    if (annotation & NULLABLE) == 0 { return type_name(annotation) }
+    join(a, type_name(annotation & ~NULLABLE), "?")
+}
 
 pub fn type_name(kind: i64) -> *u8 {
     if kind == S_NULL { return "null" }

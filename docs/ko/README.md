@@ -12,13 +12,14 @@ Apple Silicon macOS와 Windows x64에서는 운영체제에 맞는
 [빌드 대상 이름](script.md#검사와-빌드)을 참고하세요.
 
 Linux x86-64와 ARM64, Apple Silicon macOS, Windows x64에서 jpm 0.2.0을
-쓴다면 `jpm install jihoop-script --tag v0.3.0`으로 컴파일러와 라이브러리,
+쓴다면 `jpm install jihoop-script --tag v0.4.0`으로 컴파일러와 라이브러리,
 오프라인 설명서를 설치합니다. jbuild 0.2.0으로 직접 빌드하려면
 `--source`를 붙이세요.
 
 ## 스크립트 작성하기
 
 - [Jihoop Script](script.md)에서 문법, 함수, 내장 연산과 네이티브 함수 호출을 익힙니다.
+  0.4.0의 새 연산자로 [배송지가 빠진 주문을 묶어 보세요](script.md#누락된-값과-기본값).
   [언어 서버](script.md#언어-서버)에서는 `.jhps`와 `.jhp` 파일을 함께 편집하도록
   `jihoop-script lsp`를 설정하는 방법을 설명합니다.
 - [모듈과 실행 환경](api.md)에서 표준 모듈, 가상 머신과 소스 코드를 찾을 수 있습니다.

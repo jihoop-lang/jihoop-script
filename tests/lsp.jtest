@@ -32,6 +32,30 @@ let base = "file://" + tmp + "/"`
         `
     }
 
+    test nullable "Show nullable annotations and follow references through optional calls" {
+        script """
+            let uri = base + "nullable.jhps"
+            let source = `fn first(row: dict?) -> str? { row?.name }
+            var label: str? = null
+            label ??= first?(null) ?? "guest"
+            println(label)`
+            let msgs = l.session(bin, [l.opened(uri, source),
+                l.query(1, "hover", uri, 3, 9), l.query(2, "definition", uri, 2, 12),
+                l.query(3, "hover", uri, 0, 33), l.query(4, "hover", uri, 2, 12),
+                l.query(5, "signatureHelp", uri, 2, 17),
+                l.changed(uri, 2, [{"text": source.replace("first?(null)", "first?()")}]),
+                l.changed(uri, 3, [{"text": source}])])
+            let ds = l.diagnostics(msgs, uri)
+            assert([len(d.diagnostics) for d in ds] == [0, 1, 0], str(ds))
+            assert("wrong number of arguments to first" in ds[1].diagnostics[0].message)
+            assert(l.result(msgs, 1).contents.value == "var label: str?")
+            assert(l.result(msgs, 2).range == l.span(0, 3, 8))
+            assert(l.result(msgs, 3).contents.value == "let row: dict?")
+            assert(l.result(msgs, 4).contents.value == "fn first(row: dict?) -> str?")
+            assert(l.result(msgs, 5).signatures[0].parameters[0].label == "row: dict?")
+            """
+    }
+
     test modules "Complete public members, follow both import styles and preserve local aliases" {
         script `
             let lib = base + "math.jhps"

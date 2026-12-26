@@ -13,12 +13,14 @@ on Linux and checks its Mach-O layout and entry point before publishing.
 See [target names](script.md#check-and-build) for standalone builds.
 
 With jpm 0.2.0 on Linux x86-64 or ARM64, Apple Silicon macOS or Windows x64,
-run `jpm install jihoop-script --tag v0.3.0` to install the compiler, libraries
+run `jpm install jihoop-script --tag v0.4.0` to install the compiler, libraries
 and offline manual. Add `--source` to build locally with jbuild 0.2.0.
 
 ## Writing scripts
 
 - [Jihoop Script](script.md) covers syntax, functions, built-ins and native calls.
+  Try [grouping orders with missing fields](script.md#missing-values-and-defaults)
+  with the new operators in 0.4.0.
   See [Language server](script.md#language-server) to set up `jihoop-script lsp`
   for both `.jhps` and `.jhp` files.
 - [Modules and runtime](api.md) lists the standard modules, virtual machine and source files.

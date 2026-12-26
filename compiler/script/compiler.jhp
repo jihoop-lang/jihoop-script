@@ -196,6 +196,12 @@ fn sc_next(p: *Script) {
             p.tok.text = "**"
             p.tok.size = 2
             advance(s)
+        } else if spelled(p.tok, "?") && s.data[s.pos] == '?' {
+            // Leave a single ? separate so lookahead still sees the
+            // opening bracket or parenthesis of an optional operation.
+            p.tok.text = "??"
+            p.tok.size = 2
+            advance(s)
         }
         // Keep Script-only assignments out of the native lexer. In
         // particular <<= and >>= must not be read as binary shifts.
@@ -204,7 +210,7 @@ fn sc_next(p: *Script) {
             t.kind = TK_AUGMENT
         } else if at(s) == 61 && (spelled(t, "/") || spelled(t, "%") || spelled(t, "**") ||
                    spelled(t, "&") || spelled(t, "|") || spelled(t, "^") ||
-                   spelled(t, "<<") || spelled(t, ">>")) {
+                   spelled(t, "<<") || spelled(t, ">>") || spelled(t, "??")) {
             t.kind = TK_AUGMENT
             t.text = join(p.mem, t.text, "=")
             t.size += 1
@@ -259,6 +265,24 @@ fn sc_emit(p: *Script, site: *Token, op: i64, arg: i64) {
 fn sc_patch(p: *Script, pc: i64, arg: i64) {
     let words = p.code.data as *i64
     words[pc * 2 + 1] = arg
+}
+
+// Several exits can share the same destination, known only after the
+// rest of the expression or loop has been emitted.
+fn sc_pending_jump(p: *Script, site: *Token, op: i64, exits: **Fixup) {
+    let f = alloc_one(Fixup, p.mem)
+    f.offset = sc_pc(p)
+    f.next = *exits
+    *exits = f
+    sc_emit(p, site, op, 0)
+}
+
+fn sc_finish_jumps(p: *Script, exits: *Fixup) {
+    var f = exits
+    while f != null {
+        sc_patch(p, f.offset, sc_pc(p))
+        f = f.next
+    }
 }
 
 fn sc_pool(p: *Script, text: *u8, n: i64) -> i64 {
@@ -349,7 +373,7 @@ fn sc_reference(p: *Script, site: *Token) -> *ScriptName {
     return b
 }
 
-fn sc_type(p: *Script) -> i64 {
+fn sc_base_type(p: *Script) -> i64 {
     let t = p.tok
     if t.kind != TK_NAME { error(t, "expected a type") }
     sc_next(p)
@@ -362,6 +386,12 @@ fn sc_type(p: *Script) -> i64 {
     }
     report(t, "unknown type ", t.text)
     return 0
+}
+
+fn sc_type(p: *Script) -> i64 {
+    let kind = sc_base_type(p)
+    if sc_eat(p, "?") && kind != S_ANY { return kind | NULLABLE }
+    return kind
 }
 
 fn sc_annotation(p: *Script) -> i64 {

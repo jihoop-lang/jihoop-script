@@ -11,7 +11,7 @@ let text = if len(args) == 0 { sample } else { read_text(args[0]) }
 let times = {}
 let errors = []
 for path, status, ms in re.findall(`GET (/\S*) (\d{3}) (\d+)ms\b`, text) {
-    if !(path in times) { times[path] = [] }
+    times[path] ??= []
     times[path].push(int(ms))
     if int(status) >= 400 { errors.push("{status} {path}") }
 }

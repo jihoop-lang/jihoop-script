@@ -163,8 +163,10 @@ type checks finish before the first store, so `a, b = b, a` swaps the values.
   `&&` and `||` short-circuit. `==` compares lists and dictionaries by contents.
 - Assign with `=` or update a variable or indexed element with `+=`, `-=`,
   `*=`, `/=`, `%=`, `**=`, `&=`, `|=`, `^=`, `<<=` or `>>=`. In
-  `xs[index()] **= 2`, `index()` runs once. A compound assignment stores
-  the result of the corresponding binary operator. For example, `d |= extra`
+  `xs[index()] **= 2`, `index()` runs once. In `xs[-1] += f()` and
+  `xs[-1] ??= f()`, the position is fixed before calling `f`. Appending
+  to the list keeps the original position. If the list becomes too short,
+  the store raises an index error. A compound assignment such as `d |= extra`
   binds `d` to a new dictionary and leaves other references to the old one intact.
 
 ## Functions and pipelines
@@ -218,6 +220,8 @@ Optional annotations check values at runtime on initialization,
 reassignment, function entry and return. Types are `any`, `null`,
 `bool`, `int` (also `i64`), `float`, `str` (also `string`), `bytes`, `list`, `dict`, `set`,
 `range`, `lines`, `generator` and `fn`. Use `type(value)` for a value's type name.
+For a value that may be `null`, use a [nullable type](#missing-values-and-defaults)
+such as `int?`.
 
 Write numeric literals without Jihoop type suffixes. For example, use
 `42` for an integer and `42.0` for a float. Script rejects `42u8` and `42f32`.
@@ -343,6 +347,60 @@ each key once and preserves the order of ties. The default is ascending.
 printf 'Blue 봄 BLUE\n봄 봄 여름\n' | jihoop-script run examples/script/top.jhps -- 2
 ```
 
+## Missing values and defaults
+
+The [orders example](../examples/script/orders.jhps) groups the first item
+in each order by destination. A missing city goes under `"미정"` (unspecified).
+An empty list of items contributes `"-"`.
+
+```jhps
+let orders = json_parse(`[
+  {"shipping": {"city": "서울"}, "items": [{"name": "연필"}]},
+  {"shipping": null, "items": []},
+  {"items": [{"name": "책"}]}
+]`)
+
+let by_city = {}
+for order in orders {
+    let city = order?.shipping?.city ?? "미정"
+    let item: str? = order?.items?[0]?.name
+    by_city[city] ??= []
+    by_city[city].push(item ?? "-")
+}
+println(json_stringify(by_city))
+```
+
+This prints `{"서울":["연필"],"미정":["-","책"]}`. Try
+[editing the orders](https://jihoop-lang.github.io/jihoop-script/?example=script/orders.jhps#playground)
+and setting the first name to `""`. The empty string stays in the result.
+
+- `row?.city` and `items?[i]` give `null` for a null receiver, a missing
+  key or an index outside the sequence. Invalid types, unhashable keys
+  and a zero slice step still raise errors.
+- `value ?? fallback` evaluates the left side once and runs the right
+  side only for `null`. It keeps `0`, `false` and empty collections.
+  `a ?? b ?? c` picks the first non-null value. Boolean operators bind
+  more tightly. In `items ?? [] |> sum()`, the pipeline sums the selected list.
+- `target ??= value` evaluates and stores the right side only for a null
+  `var`, a null list slot or a missing or null dictionary entry.
+  The container and key are evaluated once.
+  Use a regular target such as `row.city` or `rows[i]`. List indices must
+  be in bounds. An optional chain is read-only.
+- `str?` accepts a string or `null`. Append `?` to a binding, parameter
+  or return type. A parameter such as `name: str?` is still required.
+  Write `name: str? = null` to allow the caller to omit it.
+
+Use `?` at each step that can be absent. A null receiver skips the rest
+of that chain, including arguments, indices and slice bounds. For example,
+`text?.trim()`, `callback?(value)` and `items?[:3]` can all return `null`.
+Parentheses end the chain. In `row?.address.city` a null `row` skips both
+lookups, but if a present row has no address, the ordinary `.city` fails.
+Use `row?.address?.city` when either can be absent.
+
+To distinguish a missing key from a stored `null`, use `"city" in row`
+or `get(row, "city", "missing")`. A normal call evaluates every argument
+and `get` returns a stored `null` unchanged.
+
 ## Generators
 
 A function with `yield` produces a one-pass generator. Calling it checks
@@ -466,7 +524,7 @@ readings. A city without any readings keeps a `null` average.
 ```jhps
 let samples = {"서울": [18.5, null, 21], "부산": [20, 23.5], "제주": []}
 
-fn average(values) {
+fn average(values) -> float? {
     let valid = [x for x in values if x != null]
     if len(valid) == 0 { return null }
     sum(valid, 0.0) / len(valid)
@@ -981,6 +1039,6 @@ objects, including cycles. `build` embeds the same bytecode and runtime
 into one native executable or WASI module. The result runs independently
 of the compiler, source files and Python. Building and calling `.jhp`
 functions use the matching installed `@std` sources. A standalone program
-checks the ordered builtin signatures before running its bytecode. A script with
+checks the bytecode version and ordered builtin signatures before execution. A script with
 `.jhp` imports runs through the native build path on Linux, macOS and Windows. For WASI,
 build it first and run the resulting module.

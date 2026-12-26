@@ -1,0 +1,14 @@
+let orders = json_parse(`[
+  {"shipping": {"city": "서울"}, "items": [{"name": "연필"}]},
+  {"shipping": null, "items": []},
+  {"items": [{"name": "책"}]}
+]`)
+
+let by_city = {}
+for order in orders {
+    let city = order?.shipping?.city ?? "미정"
+    let item: str? = order?.items?[0]?.name
+    by_city[city] ??= []
+    by_city[city].push(item ?? "-")
+}
+println(json_stringify(by_city))

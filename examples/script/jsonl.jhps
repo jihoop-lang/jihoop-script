@@ -2,7 +2,7 @@
 var line_number = 0
 var total = 0
 var skipped = 0
-for line in lines(get(args, 0)) {
+for line in lines(args?[0]) {
     line_number += 1
     try {
         let quantity: int = json_parse(line).quantity

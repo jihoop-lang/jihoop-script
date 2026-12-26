@@ -448,11 +448,15 @@ fn interpret(m: *Machine, comptime native: fn(*Machine, i64, *Value) -> Value) -
         } else if op == SC_STORE {
             *binding(m, arg) = stack[t - 1]
             m.top -= 1
-        } else if op == SC_INDEX || op == SC_KEEP_INDEX {
-            let result = indexed(m, stack[t - 2], stack[t - 1], zeroed(Value))
-            if op == SC_INDEX { m.top -= 2 }
-            stack[m.top] = result
-            m.top += 1
+        } else if op == SC_INDEX || op == SC_GET {
+            let fallback = if op == SC_GET { none() } else { zeroed(Value) }
+            stack[t - 2] = indexed(m, stack[t - 2], stack[t - 1], fallback)
+            m.top -= 1
+        } else if op == SC_KEEP_INDEX || op == SC_IF_INDEX_SET {
+            let prior = read_target(m, stack[t - 2], &stack[t - 1], op == SC_IF_INDEX_SET)
+            if m.failed { continue }
+            if op == SC_KEEP_INDEX { stack[t] = prior; m.top += 1 }
+            else if prior.kind != S_NULL { m.top -= 2; m.pc = arg }
         } else if op == SC_UNPACK { unpack(m, arg) }
         else if op == SC_SLICE {
             stack[t - 4] = slice_value(m, stack[t - 4], stack[t - 3], stack[t - 2], stack[t - 1])
@@ -472,7 +476,13 @@ fn interpret(m: *Machine, comptime native: fn(*Machine, i64, *Value) -> Value) -
             if stack[t - 1].kind != S_NULL { print_values(m, 1, stack + (t - 1), 1, true) }
             m.top -= 1
         } else if op == SC_JUMP { m.pc = arg }
-        else if op == SC_FALSE || op == SC_AND || op == SC_OR {
+        else if op == SC_IF_NULL {
+            if stack[t - 1].kind == S_NULL { m.pc = arg }
+        } else if op == SC_COALESCE || op == SC_IF_SET {
+            let missing = stack[t - 1].kind == S_NULL
+            if !missing { m.pc = arg }
+            if missing || op == SC_IF_SET { m.top -= 1 }
+        } else if op == SC_FALSE || op == SC_AND || op == SC_OR {
             let value = stack[t - 1]
             if !expect(m, value, S_BOOL) { continue }
             let jump = (value.n == 0) != (op == SC_OR)

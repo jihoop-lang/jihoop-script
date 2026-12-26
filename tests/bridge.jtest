@@ -7,6 +7,20 @@ group ffi "Script values across the Jihoop native bridge" {
     }
     each { run "run" "-c" "${source}" expect }
 
+    case nullable "Pass defaults to native functions and look up nullable record fields" """
+        import "bridge.jhp" { measure, byte_identity }
+        let data: dict? = measure?(0, 42)
+        assert((data?.ok ?? true) == false)
+        assert((data?.signatures ?? byte_identity(256)) == 42)
+        assert(byte_identity(data?.missing ?? 42) == 42)
+        data.extra ??= byte_identity(42)
+        data.extra ??= byte_identity(256)
+        assert(data.extra == 42)
+        let callback: fn? = byte_identity
+        assert(callback?(42) == 42)
+        assert(try { callback?(256); false } catch e { "0 to 255" in e.message })
+        """
+
     case records "Preserve field names and order and copy each returned record" """
         import "bridge.jhp" { measure as sample }
         let a = sample(255, -213)

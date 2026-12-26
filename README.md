@@ -10,11 +10,15 @@ from the first line, try expressions in a REPL, import functions written in
 [English manual](https://jihoop-lang.github.io/jihoop-script/docs/) ·
 [한국어 문서](https://jihoop-lang.github.io/jihoop-script/docs/ko/)
 
+**Jihoop Script 0.4.0** adds [nullable types, optional access and lazy defaults](docs/script.md#missing-values-and-defaults).
+In the [orders example](examples/script/orders.jhps), `order?.items?[0]?.name ?? "-"`
+returns the first product name or `"-"` if the name or item is missing.
+
 ## Install
 
 With [jpm](https://github.com/jihoop-lang/jpm) 0.2.0 on Linux x86-64 or ARM64,
 Apple Silicon macOS or Windows x64, run
-`jpm install jihoop-script --tag v0.3.0`. The [release recipe](release.jbuild)
+`jpm install jihoop-script --tag v0.4.0`. The [release recipe](release.jbuild)
 ships the compiler, its matching libraries and the offline manual.
 Use `--source` to build the same version locally with jbuild 0.2.0.
 
@@ -61,7 +65,7 @@ and [native calls](examples/script/native.jhps). Existing scripts use
 ## Build from source
 
 Use [jbuild](https://github.com/jihoop-lang/jbuild) on Linux x86-64 or AArch64 with Git, gzip and standard shell utilities.
-The first build fetches the [pinned Jihoop 0.17.0 sources](compiler/jihoop.lock).
+The first build fetches the [pinned Jihoop 0.18.1 sources](compiler/jihoop.lock).
 The build uses the seed in that checkout even if an older compiler is on
 `PATH`. Set `JIHOOP` to choose a compatible compiler explicitly. Later builds
 can use the cached sources offline.
@@ -69,6 +73,7 @@ can use the cached sources offline.
 ```sh
 jbuild build
 out/jihoop-script examples/script/pipeline.jhps
+out/jihoop-script examples/script/orders.jhps
 jbuild test
 jbuild build wasm
 jbuild build desktop

@@ -169,7 +169,9 @@ println("합계 {합계:,}원")
   `==`는 리스트와 딕셔너리의 내용을 비교합니다.
 - `=`로 대입하고 `+=`, `-=`, `*=`, `/=`, `%=`, `**=`, `&=`, `|=`, `^=`,
   `<<=`, `>>=`로 변수나 원소를 갱신합니다. `xs[index()] **= 2`에서
-  `index()`는 한 번만 호출됩니다. 복합 대입은 해당 이항 연산의 결과를
+  `index()`는 한 번만 호출됩니다. `xs[-1] += f()`와 `xs[-1] ??= f()`에서
+  `f()`가 원소를 추가해도 처음 읽은 위치를 갱신합니다. 리스트가 짧아져서
+  그 위치가 사라지면 인덱스 오류가 납니다. 복합 대입은 해당 이항 연산의 결과를
   저장합니다. 예를 들어 `d |= extra`는 새 딕셔너리를 `d`에 대입하며,
   다른 변수가 가리키는 기존 딕셔너리는 그대로 남습니다.
 
@@ -220,8 +222,9 @@ println(next(2), next(3))  // 12 15
 
 타입 표기는 선택 사항입니다. 타입을 적으면 초기화, 재대입, 함수 호출과 반환
 시점에 값을 검사합니다. `any`, `null`, `bool`, `int`(`i64`), `float`, `str`(`string`),
-`bytes`, `list`, `dict`, `set`, `range`, `lines`, `generator`, `fn`을 지원합니다. `type(value)`로 값의 타입 이름을
-확인할 수 있습니다.
+`bytes`, `list`, `dict`, `set`, `range`, `lines`, `generator`, `fn`을 지원합니다.
+`type(value)`로 값의 타입 이름을 확인할 수 있습니다.
+[`null`도 허용하려면](#누락된-값과-기본값) `int?`처럼 씁니다.
 
 숫자 리터럴은 Jihoop의 타입 접미사 없이 씁니다. 예를 들어 정수는 `42`로,
 실수는 `42.0`으로 적습니다. Script는 `42u8`과 `42f32`를 거부합니다.
@@ -348,6 +351,60 @@ println("title=".split_once("="), "title".split_once("="))
 printf 'Blue 봄 BLUE\n봄 봄 여름\n' | jihoop-script run examples/script/top.jhps -- 2
 ```
 
+## 누락된 값과 기본값
+
+[주문 예제](../../examples/script/orders.jhps)는 주문마다 첫 상품을 골라
+배송지별로 묶습니다. 도시 정보가 없으면 `"미정"`으로 묶고 상품 목록이 비어
+있으면 이름 대신 `"-"`를 넣습니다.
+
+```jhps
+let orders = json_parse(`[
+  {"shipping": {"city": "서울"}, "items": [{"name": "연필"}]},
+  {"shipping": null, "items": []},
+  {"items": [{"name": "책"}]}
+]`)
+
+let by_city = {}
+for order in orders {
+    let city = order?.shipping?.city ?? "미정"
+    let item: str? = order?.items?[0]?.name
+    by_city[city] ??= []
+    by_city[city].push(item ?? "-")
+}
+println(json_stringify(by_city))
+```
+
+결과는 `{"서울":["연필"],"미정":["-","책"]}`입니다.
+[플레이그라운드에서](https://jihoop-lang.github.io/jihoop-script/?example=script/orders.jhps#playground)
+첫 상품 이름을 `""`로 바꿔 보세요. 빈 문자열은 그대로 남습니다.
+
+- `row?.city`와 `items?[i]`는 조회할 대상이 `null`이거나 키가 없거나 인덱스가
+  범위를 벗어나면 `null`을 돌려줍니다. 타입이 맞지 않거나 키로 쓸 수 없는
+  값을 넣거나 슬라이스 간격이 0이면 오류가 납니다.
+- `value ?? fallback`은 왼쪽을 한 번 계산하고 그 결과가 `null`일 때만 오른쪽을
+  계산합니다. `0`, `false`, 빈 리스트도 그대로 둡니다. `a ?? b ?? c`는 왼쪽부터
+  `null`이 아닌 첫 값을 고릅니다. 논리 연산자가 `??`보다 먼저 묶입니다.
+  `items ?? [] |> sum()`은 선택한 리스트를 `sum()`에 전달합니다.
+- `target ??= value`는 `var` 변수나 리스트 원소가 `null`일 때, 또는 딕셔너리
+  키가 없거나 값이 `null`일 때만 오른쪽 식을 계산해 대입합니다.
+  대상과 키는 한 번씩 계산합니다.
+  대입할 때는 `row.city`나 `rows[i]`처럼 물음표 없이 쓰세요.
+  리스트 인덱스는 범위 안에 있어야 합니다.
+- `str?`는 문자열과 `null`을 받습니다. 변수, 매개변수, 반환 타입 뒤에
+  `?`를 붙일 수 있습니다. `name: str?`도 인자를 꼭 전달해야 합니다.
+  생략을 허용하려면 `name: str? = null`처럼 기본값을 지정하세요.
+
+값이 없을 수 있는 단계마다 `?`를 붙이세요. `text?.trim()`, `callback?(value)`,
+`items?[:3]`처럼 쓸 수 있습니다. 물음표 앞의 값이 `null`이면 뒤에 이어지는
+조회와 호출을 건너뛰고 인자, 인덱스, 슬라이스 범위도 계산하지 않습니다.
+괄호로 감싸면 그 안에서만 건너뜁니다. `row?.address.city`에서 `row`가
+`null`이면 두 조회를 모두 건너뜁니다. `row`는 있지만 주소가 없으면
+`.city`에서 오류가 납니다. 둘 다 빠질 수 있다면 `row?.address?.city`로 씁니다.
+
+키가 없는 경우와 값으로 `null`이 저장된 경우를 구별하려면 `"city" in row`나
+`get(row, "city", "missing")`을 쓰세요. 함수 호출은 모든 인자를 먼저 계산하며
+`get`은 저장된 `null`을 그대로 반환합니다.
+
 ## 생성기
 
 `yield`가 들어간 함수를 호출하면 한 번만 순회할 수 있는 생성기가 생깁니다.
@@ -470,7 +527,7 @@ println(bytes("지후").decode())                   // 지후
 ```jhps
 let samples = {"서울": [18.5, null, 21], "부산": [20, 23.5], "제주": []}
 
-fn average(values) {
+fn average(values) -> float? {
     let valid = [x for x in values if x != null]
     if len(valid) == 0 { return null }
     sum(valid, 0.0) / len(valid)
@@ -981,6 +1038,6 @@ node scripts/wasi.cjs out/pipeline.wasm
 런타임을 하나의 네이티브 실행 파일이나 WASI 모듈에 담습니다. 결과물을 실행할
 때는 컴파일러, 소스 파일, Python이 필요하지 않습니다. 빌드하거나 `.jhp`
 함수를 호출할 때는 컴파일러와 함께 설치한 `@std` 소스가 필요합니다.
-독립 실행 파일은 바이트코드를 실행하기 전에 내장 함수의 순서와 시그니처를 확인합니다.
+독립 실행 파일은 실행 전에 바이트코드 버전과 내장 함수의 순서, 시그니처를 확인합니다.
 리눅스와 macOS, Windows에서는 `.jhp`를 가져오는 스크립트를 네이티브로 빌드해 실행합니다.
 WASI에서는 먼저 빌드한 다음 결과 모듈을 실행하세요.

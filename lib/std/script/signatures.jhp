@@ -3,7 +3,7 @@
 import std.arena { Arena, reserve_array, buffer, substring, append_string, append_int, push, as_c_string }
 import std.bytes { length, equal }
 import libjihoop.platform { OS_DIRECTORY, OS_REGULAR, OS_SYMLINK }
-import "ops.jhp" { S_BYTES, S_STR }
+import "ops.jhp" { S_BYTES, S_STR, BYTECODE_VERSION }
 
 pub type Math = Absolute | SquareRoot | Floor | Ceil | Round
 pub type Case = Upper | Lower | Fold
@@ -175,10 +175,13 @@ pub fn parameters(row: *Signature, n: i64) -> *u8 {
 }
 
 // An explicitly selected JIHOOP_LIB can supply a different runtime when
-// building a standalone executable. Check the ordered signatures once,
-// before executing any bytecode. Never reinterpret a row as another call.
+// building a standalone executable. Check the instruction format and the
+// ordered signatures once, before executing any bytecode.
 pub fn layout(a: *Arena, table: *Registry) -> *u8 {
     let b = buffer(a)
+    append_string(b, "bytecode ")
+    append_int(b, BYTECODE_VERSION)
+    push(b, '\n')
     var i = 0
     while i < table.count {
         let row = &table.entries[i]

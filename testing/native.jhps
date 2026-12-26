@@ -67,7 +67,8 @@ fn exercise(dir) {
     write_text("{dir}/state.jhps", 'println("init"); pub fn plus(x, y=1) { x + y }')
     let session = `import "state.jhps" as state
 unlink("state.jhps")
-var 값 = 1
+var 값: int? = null
+값 ??= 1
 fn add(step=1) {
     값 += step
     값
@@ -75,7 +76,7 @@ fn add(step=1) {
 add(step=2)
 let retry =
 let retry = 1/0
-let retry = state.plus(x=값)
+let retry = state.plus?(x=값)
 state.plus(bad=1)
 retry
 println(input())
@@ -99,7 +100,7 @@ pub fn state() -> State { State { n: 42 } }`)
     write_text(source, `import "함수.jhp" { state }`)
     run_checked([compiler, "check", "--offline", source], null, 1, "", "Script cannot copy private field n")
     write_text(source, `import "함수.jhp" { twice }
-println(host_target(), twice(21), args[0])
+println(host_target(), twice(21), args?[0] ?? "missing")
 exit(9)`)
     let expected = "{target} 42 한 글\n"
     run_checked([compiler, "check", "--offline", source], stdout="", diagnostic="")

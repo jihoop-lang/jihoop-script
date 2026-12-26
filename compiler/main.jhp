@@ -15,13 +15,15 @@ import "../lib/std/script/ops.jhp" {
     SC_NEXT, SC_UNWIND, SC_FORMAT, SC_SOURCE, SC_SLICE, SC_IN, SC_UNPACK,
     SC_DEFAULT, SC_TRY, SC_END_TRY, SC_THROW, SC_FLOAT, SC_GATHER, SC_BYTES,
     SC_SPEC, SC_SET, SC_REST_FRAME, SC_EXPAND, SC_APPLY, SC_BODY, SC_YIELD, SC_APPEND,
-    S_ANY, S_BOOL, S_INT, S_STR, S_LIST, S_GENERATOR, S_FN,
-    REST_PARAM, FP_INVALID, type_name, accepts, keyword_slots
+    SC_IF_NULL, SC_GET, SC_COALESCE, SC_IF_SET, SC_IF_INDEX_SET,
+    S_ANY, S_BOOL, S_INT, S_STR, S_LIST, S_GENERATOR, S_FN, NULLABLE,
+    REST_PARAM, FP_INVALID, type_name, annotation_name, accepts_type, accepts, keyword_slots
 }
 import "../lib/std/script/signatures.jhp" as bi
 import "@jihoop/proof/separation.jhp" as separation
 import "@jihoop/proof/core.jhp" as carry
 import "@jihoop/proof/vc.jhp" as vc
+import "@jihoop/proof/interval.jhp" as intervals
 import "@jihoop/proof/image.jhp" as carrying_image
 import "@jihoop/compiler/lsp/server.jhp" as lsp
 
@@ -85,7 +87,7 @@ fn command(a: *Arena, argc: i64, argv: **u8) -> i64 {
         if equal(cmd, "--lsp-format") && equal(argv[2], "-") { return format_command(argc, argv) }
     }
     if argc == 2 && equal(cmd, "--help") { usage(1); return 0 }
-    if argc == 2 && equal(cmd, "--version") { println("jihoop-script 0.3.0"); return 0 }
+    if argc == 2 && equal(cmd, "--version") { println("jihoop-script 0.4.0"); return 0 }
     if argc == 2 && equal(cmd, "repl") { return sc_repl(a, argv) }
     if argc == 2 && equal(cmd, "--check-repl") { return sc_check_repl(a, argv + argc + 1) }
     if equal(cmd, "doc") { return documentation(a, argc, argv, "jihoop-script") }

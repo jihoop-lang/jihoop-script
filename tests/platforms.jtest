@@ -11,6 +11,13 @@ group signatures "Builtin name, arity and ABI compatibility" {
         run "build" "--offline" "-c" `println("unreachable")` "-o" "${tmp}/mismatch"
         exec "${tmp}/mismatch" status 1 stdout "" diagnostic "incompatible builtin signatures"
     }
+    test bytecode "Reject a mismatched instruction format before executing the first statement" {
+        exec "cp" "-R" "out/lib" "${tmp}/lib"
+        exec "sed" "-i" `s/^pub const BYTECODE_VERSION = .*/pub const BYTECODE_VERSION = 0/` "${tmp}/lib/std/script/ops.jhp"
+        env "JIHOOP_LIB" "${tmp}/lib"
+        run "build" "--offline" "-c" `println("unreachable"); println(null ?? 42)` "-o" "${tmp}/mismatch"
+        exec "${tmp}/mismatch" status 1 stdout "" diagnostic "bytecode version"
+    }
 }
 
 group git "Local Git imports and checkout boundaries" {

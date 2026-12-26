@@ -61,6 +61,7 @@ fixture commands {
 }
 
 include "tests/language.jtest"
+include "tests/nullable.jtest"
 include "tests/errors.jtest"
 include "tests/io.jtest"
 include "tests/bridge.jtest"

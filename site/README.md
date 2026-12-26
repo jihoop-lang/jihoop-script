@@ -39,6 +39,7 @@ NODE_PATH="$PWD/out/browser/node_modules" jbuild test browser
   Both the offline reader and Folio use the chapter links in `README.md`.
   List each chapter once as `- [Title](name.md)`. Put section links such as
   `script.md#language-server` in the chapter description.
+  Check both indexes and the search results with `jbuild test cli/manual examples/offline`.
 - Mark editable code fences with `jhps`. The
   [worker test](../tests/playground.mjs) compares the examples with the
   Markdown and checks their output in both languages.

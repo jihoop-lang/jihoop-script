@@ -74,6 +74,9 @@ group language "Script expressions, names and arguments" {
             slots[select_slot()] **= record_rhs() ** 3
             assert(slots == [6561, 2] && evaluations == ["key", "value"])
             assert(try { slots[1] /= 0; false } catch e { "zero" in e.message } && slots[1] == 2)
+            fn append_slot() { slots.push(99); 40 }
+            slots[-1] += append_slot()
+            assert(slots == [6561, 42, 99])
             assert(try { bits **= -1; false } catch e { "expected int" in e.message } && bits == 10)
             let totals = {"x": 20.0}
             totals.x /= 8

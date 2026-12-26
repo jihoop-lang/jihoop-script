@@ -195,8 +195,7 @@ fn sc_call(p: *Script, site: *Token, callee: *ScriptName, initial: i64) {
     else { sc_emit(p, site, SC_CALL, metadata | n) }
 }
 
-fn sc_pipeline(p: *Script) {
-    let site = sc_name(p)
+fn sc_pipeline(p: *Script, site: *Token) {
     let callee = sc_reference(p, site)
     sc_emit(p, site, SC_SWAP, 0)
     sc_call(p, site, callee, 1)
@@ -216,6 +215,7 @@ fn sc_lambda_ahead(p: *Script) -> bool {
         if spelled(t, ":") {
             if sc_lex(p.mem, &s).kind != TK_NAME { return false }
             t = sc_lex(p.mem, &s)
+            if spelled(t, "?") { t = sc_lex(p.mem, &s) }
         }
         if spelled(t, "=") { return true }
         if spelled(t, ")") { break }
@@ -223,7 +223,8 @@ fn sc_lambda_ahead(p: *Script) -> bool {
         t = sc_lex(p.mem, &s)
     }
     skip_space(p.mem, &s)
-    return at(&s) == 61 && s.data[s.pos + 1] == '>'
+    // The arrow may start a result annotation or the body itself.
+    return (s.data[s.pos] == '=' || s.data[s.pos] == '-') && s.data[s.pos + 1] == '>'
 }
 
 fn sc_primary(p: *Script) -> *ScriptName {
@@ -294,32 +295,49 @@ fn sc_slice(p: *Script, site: *Token) -> bool {
 
 fn sc_postfix(p: *Script) -> *ScriptName {
     var ref = sc_primary(p)
+    var exits: *Fixup = null
     while true {
         let t = p.tok
-        if spelled(t, "(") && same_line(p.prev, t) {
+        let optional = spelled(t, "?")
+        if optional {
+            let suffix = p.source.data[p.source.pos]
+            if suffix != '.' && suffix != '[' && suffix != '(' {
+                error(t, "expected '.', '[' or '(' immediately after '?'")
+            }
+            if suffix != '.' && !same_line(p.prev, t) { break }
+            sc_next(p)
+            // Skip the key, slice bounds or arguments as well as any
+            // remaining postfix operations. Parentheses end this chain.
+            sc_pending_jump(p, t, SC_IF_NULL, &exits)
+        }
+        if spelled(p.tok, "(") && same_line(p.prev, p.tok) {
             sc_call(p, t, ref, 0)
             ref = null
             continue
         }
-        if spelled(t, "[") && same_line(p.prev, t) {
+        if spelled(p.tok, "[") && same_line(p.prev, p.tok) {
             sc_next(p)
             if sc_slice(p, t) { ref = null; continue }
         } else if sc_eat(p, ".") {
             let key = sc_name(p)
             if spelled(p.tok, "(") {
-                let callee = sc_reference(p, key)
-                sc_emit(p, key, SC_SWAP, 0)
-                sc_call(p, key, callee, 1)
+                sc_pipeline(p, key)
                 ref = null
                 continue
             }
             sc_text(p, key, key.text, key.size)
-        } else { break }
-        sc_emit(p, t, SC_INDEX, 0)
+        } else if optional { error(p.tok, "expected a name after ?.") }
+        else { break }
+        sc_emit(p, t, if optional { SC_GET } else { SC_INDEX }, 0)
+        if exits != null { ref = null; continue }
         ref = alloc_one(ScriptName, p.mem)
         ref.slot = -2
         ref.arity = -1
     }
+    if exits != null && sc_assignment_op(p.tok) {
+        error(p.tok, "cannot assign through an optional chain")
+    }
+    sc_finish_jumps(p, exits)
     return ref
 }
 
@@ -331,7 +349,7 @@ fn sc_expr(p: *Script, minimum: i64) -> *ScriptName {
     while true {
         let t = p.tok
         if minimum == 0 && sc_eat(p, "|>") {
-            sc_pipeline(p)
+            sc_pipeline(p, sc_name(p))
             ref = null
             continue
         }
@@ -339,15 +357,19 @@ fn sc_expr(p: *Script, minimum: i64) -> *ScriptName {
         let kind = operator(t)
         let membership = spelled(t, "in")
         let power = spelled(t, "**")
+        // ?? sits at precedence zero, below ||. Like the pipeline it
+        // is handled only at the outer level of an expression.
+        let fallback = spelled(t, "??")
         let prec = if power { 10 } else if membership { precedence(OP_EQ) } else { precedence(kind) }
-        if prec == 0 || prec < minimum { break }
+        if (prec == 0 && !fallback) || prec < minimum { break }
         sc_next(p)
-        if kind == OP_BOTH || kind == OP_EITHER {
+        if fallback || kind == OP_BOTH || kind == OP_EITHER {
             let jump = sc_pc(p)
-            if kind == OP_BOTH { sc_emit(p, t, SC_AND, 0) }
+            if fallback { sc_emit(p, t, SC_COALESCE, 0) }
+            else if kind == OP_BOTH { sc_emit(p, t, SC_AND, 0) }
             else { sc_emit(p, t, SC_OR, 0) }
             sc_expr(p, prec + 1);
-            sc_check(p, t, S_BOOL)
+            if !fallback { sc_check(p, t, S_BOOL) }
             sc_patch(p, jump, sc_pc(p))
         } else {
             // Power binds inside unary minus and groups from the right.

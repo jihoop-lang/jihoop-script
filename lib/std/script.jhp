@@ -368,7 +368,7 @@ pub fn run(code: *u8, size: i64, pool: *u8, slots: i64, argc: i64, argv: **u8, l
     let a = arena()
     let m = machine(a, argc, argv)
     if layout != null && !equal(layout, bi.layout(a, &m.builtins)) {
-        put(2, "jihoop-script: incompatible builtin signatures, rebuild with a matching JIHOOP_LIB\n")
+        put(2, "jihoop-script: incompatible builtin signatures or bytecode version, rebuild with a matching JIHOOP_LIB\n")
         release(m.heap)
         release(a)
         return 1

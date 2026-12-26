@@ -44,7 +44,7 @@ fn sc_function(p: *Script, site: *Token, name: *ScriptName, single: *Token, arro
             let kind = sc_annotation(p)
             if p.scope.slots >= 65535 { error(param, "too many parameters") }
             if rest {
-                if kind != S_ANY && kind != S_LIST { error(param, "rest parameter must be a list") }
+                if !accepts_type(kind, S_LIST) { error(param, "rest parameter must be a list") }
                 sc_bind(p, param, param.text, false, S_LIST);
                 sc_eat(p, ",");
                 if !sc_eat(p, ")") { error(p.tok, "rest parameter must be last and have no default") }
@@ -95,7 +95,7 @@ fn sc_function(p: *Script, site: *Token, name: *ScriptName, single: *Token, arro
         sc_expr(p, 0);
     }
     if function.generator {
-        if function.result != S_ANY && function.result != S_GENERATOR {
+        if !accepts_type(function.result, S_GENERATOR) {
             error(site, "a function with yield must return a generator")
         }
         if function.value_return != null {
@@ -145,7 +145,7 @@ fn sc_pattern_part(p: *Script) -> *ScriptPattern {
         sc_name(p);
         pat.annotated = spelled(p.tok, ":")
         pat.kind = sc_annotation(p)
-        if pat.rest && pat.kind != S_ANY && pat.kind != S_LIST {
+        if pat.rest && !accepts_type(pat.kind, S_LIST) {
             error(pat.site, "rest binding must be a list")
         }
     }
@@ -290,11 +290,7 @@ fn sc_loop(p: *Script, site: *Token, iterator: bool) {
     sc_block(p, false, item)
     sc_emit(p, site, SC_JUMP, loop.start)
     sc_patch(p, end, sc_pc(p))
-    var fix = loop.breaks
-    while fix != null {
-        sc_patch(p, fix.offset, sc_pc(p))
-        fix = fix.next
-    }
+    sc_finish_jumps(p, loop.breaks)
     p.loop = loop.outer
 }
 
@@ -310,29 +306,35 @@ fn sc_jump(p: *Script, site: *Token) {
         sc_emit(p, site, SC_DROP, 0)
         sc_emit(p, site, SC_DROP, 0)
     }
-    let fix = alloc_one(Fixup, p.mem)
-    fix.next = loop.breaks
-    fix.offset = sc_pc(p)
-    loop.breaks = fix
-    sc_emit(p, site, SC_JUMP, 0)
+    sc_pending_jump(p, site, SC_JUMP, &loop.breaks)
 }
+
+fn sc_assignment_op(t: *Token) -> bool { spelled(t, "=") || t.kind == TK_AUGMENT }
 
 fn sc_assignment(p: *Script, b: *ScriptName) {
     let op = sc_take(p)
     if b == null { error(op, "expected a variable or index before assignment") }
     let indexed = b.slot == -2
     if !indexed && !b.writable { report(op, "cannot reassign immutable binding ", b.name) }
-    // The left side has already emitted a load. For plain assignment
-    // discard it. For compound assignment keep both container and key.
-    if op.kind != TK_AUGMENT { p.code.len -= 16 }
+    let conditional = equal(op.text, "??=")
+    var skip = 0
+    // Replace the final load, never recompile a receiver or key.
+    if conditional {
+        if indexed { p.code.len -= 16 }
+        skip = sc_pc(p)
+        sc_emit(p, op, if indexed { SC_IF_INDEX_SET } else { SC_IF_SET }, 0)
+    } else if op.kind != TK_AUGMENT { p.code.len -= 16 }
     else if indexed { p.code.data[p.code.len - 16] = SC_KEEP_INDEX as u8 }
     sc_expr(p, 0);
-    if op.kind == TK_AUGMENT { sc_emit(p, op, SC_BINARY, sc_pool(p, op.text, op.size - 1)) }
+    if op.kind == TK_AUGMENT && !conditional {
+        sc_emit(p, op, SC_BINARY, sc_pool(p, op.text, op.size - 1))
+    }
     if indexed { sc_emit(p, op, SC_SET_INDEX, 0) }
     else {
         sc_check(p, op, b.annotation)
         sc_emit(p, op, SC_STORE, sc_address(p, b))
     }
+    if conditional { sc_patch(p, skip, sc_pc(p)) }
 }
 
 // A multi-name binding accepts one iterable or comma-separated values.
@@ -460,10 +462,8 @@ fn sc_statement(p: *Script, open: *Token) -> bool {
     else if sc_multiple_ahead(p) { sc_multiple(p) }
     else {
         let b = sc_expr(p, 0)
-        let op = p.tok
-        if spelled(op, "=") || op.kind == TK_AUGMENT {
-            sc_assignment(p, b)
-        } else { return true }
+        if !sc_assignment_op(p.tok) { return true }
+        sc_assignment(p, b)
     }
     return false
 }

@@ -66,7 +66,7 @@ fn sc_index_variable(p: *Script, b: *ScriptName) {
     if !index_name(b.site) { return }
     let prefix = if b.writable { "var " } else { "let " }
     var detail = join(p.mem, prefix, b.name)
-    if b.annotation != S_ANY { detail = join(p.mem, detail, join(p.mem, ": ", type_name(b.annotation))) }
+    if b.annotation != S_ANY { detail = join(p.mem, detail, join(p.mem, ": ", annotation_name(p.mem, b.annotation))) }
     let limit = if b.level == 0 { 0 } else { b.site.src.len + 1 }
     index_declaration(b.site, facts.VARIABLE, detail, 0, limit, null)
 }

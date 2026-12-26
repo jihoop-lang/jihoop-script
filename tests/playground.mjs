@@ -22,17 +22,19 @@ const logs = 'examples/script/logs.jhps'
 const count = 'examples/script/count.jhps'
 const top = 'examples/script/top.jhps'
 const jsonl = 'examples/script/jsonl.jhps'
+const orders = 'examples/script/orders.jhps'
 assert.equal(examples[script], readFileSync(script, 'utf8'))
 assert.equal(examples[averages], readFileSync(averages, 'utf8'))
 assert.equal(examples[sales], readFileSync(sales, 'utf8'))
 assert.equal(examples[logs], readFileSync(logs, 'utf8'))
-for (const path of [count, top, jsonl]) assert.equal(examples[path], readFileSync(path, 'utf8'))
+for (const path of [count, top, jsonl, orders]) assert.equal(examples[path], readFileSync(path, 'utf8'))
 for (const [name, source] of Object.entries(examples)) {
   const result = await compile({name, source, project: 'examples'})
   assert.equal(result.error, 0, name + '\n' + result.output)
   assert.equal(result.status, 0, name)
   if (name === script) assert.equal(result.output, '20\n')
   if (name === averages) assert.deepEqual(JSON.parse(result.output), {서울: 19.75, 부산: 21.75, 제주: null})
+  if (name === orders) assert.deepEqual(JSON.parse(result.output), {서울: ['연필'], 미정: ['-', '책']})
   if (name === sales) assert.equal(result.output, '노트, A5  10,500원\n연필  2,400원\n합계  12,900원\n')
   if (name === logs) assert.equal(result.output, '/검색  2건  평균 36.0ms\n/  2건  평균 50.0ms\n오류  503 /\n')
 }

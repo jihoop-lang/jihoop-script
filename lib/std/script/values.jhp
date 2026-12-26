@@ -1,6 +1,6 @@
-fn expect(m: *Machine, value: Value, kind: i64) -> bool {
-    if value.kind == kind || (kind == S_FN && value.kind >= S_FN) { return true }
-    let message = join(m.heap, "expected ", type_name(kind))
+fn expect(m: *Machine, value: Value, annotation: i64) -> bool {
+    if accepts_type(annotation, value.kind) { return true }
+    let message = join(m.heap, "expected ", annotation_name(m.heap, annotation))
     fail(m, join(m.heap, message, join(m.heap, ", got ", type_name(value.kind))));
     return false
 }
@@ -158,6 +158,20 @@ fn indexed(m: *Machine, seq: Value, key: Value, fallback: Value) -> Value {
     if seq.kind == S_BYTES { return number(seq.obj.data[i] as i64) }
     if seq.kind == S_STR { return character(m, seq.obj, byte_offset(m, seq, i)) }
     return seq.obj.items[i]
+}
+
+// Read a compound assignment target. Keep the absolute list index on
+// the VM stack across calls, yields and heap moves. The store rechecks
+// bounds in case the right side shortened the list.
+fn read_target(m: *Machine, seq: Value, key: *Value, initialize: bool) -> Value {
+    if seq.kind == S_LIST {
+        let i = position(m, seq, *key)
+        if i < 0 { return fail(m, "index out of range") }
+        *key = number(i)
+        return seq.obj.items[i]
+    }
+    if initialize && seq.kind != S_DICT { return fail(m, "??= requires a list or dictionary for indexed assignment") }
+    indexed(m, seq, *key, if initialize { none() } else { zeroed(Value) })
 }
 
 fn assign_index(m: *Machine, seq: Value, key: Value, value: Value) {
