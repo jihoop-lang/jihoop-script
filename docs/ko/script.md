@@ -86,6 +86,9 @@ UTF-8을 요청할 수도 있습니다.
 
 [native.jhps](../../examples/script/native.jhps)의 파이프라인에 있는 `square`에서
 정의로 이동하면 [math.jhp](../../examples/script/math.jhp)가 열립니다.
+Script의 `square`에 마우스를 올려 보세요. 네이티브 함수에서 결과 타입을
+생략해도 `fn square(n: i64) -> i64`가 표시됩니다. 별칭을 붙이면 그 이름으로
+표시하며, 파이프라인에서는 이미 전달된 첫 인자 다음부터 안내합니다.
 선언의 이름을 바꿔 보세요. 저장하기 전에도 스크립트의 가져오기 구문에 오류가
 표시되고, 변경을 취소하면 사라집니다. 검사에는 로컬 의존성과 현재 버퍼 내용을
 사용하며 스크립트는 실행하지 않습니다.
@@ -970,20 +973,21 @@ println(adjust(40))
 바이트 인자가 0에서 255 사이를 벗어나면 함수를 호출하기 전에 오류가 납니다.
 반환값이 없는 함수의 결과는 Script에서 `null`입니다.
 
-네이티브 함수의 결과 타입은 Jihoop이 추론할 수 있습니다. 다음 내용을
-`prices.jhp`로 저장하세요. Script에서 직접 가져오는 `total`은 매개변수에
+네이티브 함수의 결과 타입은 Jihoop이 추론할 수 있습니다. 주문 금액이
+50 미만이면 배송비 5를 더하는 함수를 [prices.jhp](../../examples/script/prices.jhp)로
+저장하세요. Script에서 직접 가져오는 `total`은 매개변수에
 `i64`를 붙여 허용할 입력을 정합니다. 네이티브 코드 안에서 호출하는
-`double`은 호출할 때마다 타입을 추론할 수 있습니다.
+`postage`은 호출할 때마다 타입을 추론할 수 있습니다.
 
 ```jihoop
-fn double(n) = n * 2
-pub fn total(n: i64) = double(n)
+fn postage(amount) = if amount < 50 { 5 } else { 0 }
+pub fn total(amount: i64) = amount + postage(amount)
 pub def unpaid(paid: Bool) = !paid
 ```
 
 ```jhps
 import "prices.jhp" { total, unpaid }
-println(total(21), unpaid(false))  // 42 true
+println(total(37), unpaid(false))  // 42 true
 ```
 
 Jihoop 0.19에서는 중괄호 안의 마지막 식도 반환값이 됩니다. 이전 네이티브

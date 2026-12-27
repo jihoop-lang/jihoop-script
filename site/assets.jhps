@@ -26,7 +26,7 @@ let examples = {path: data for path, data in collect("examples/script").items()
 write_text("{dest}/examples.json", json_stringify(examples))
 
 // The manual uses short names. Homepage examples retain their repository paths.
-let names = ["scores.jhps", "math.jhp"]
+let names = ["scores.jhps", "math.jhp", "prices.jhp"]
 let manual = {name: read_text("examples/script/{name}") for name in names}
 let project = {"examples/script/{name}": manual[name] for name in names}
 write_text("{dest}/projects.json", json_stringify({"script": manual, "examples": project}))

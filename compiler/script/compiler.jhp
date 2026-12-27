@@ -79,6 +79,7 @@ struct ScriptNative {
     alias: *u8
     target: *Module
     calls: *ScriptCall
+    uses: *ScriptNativeUse
     next: *ScriptNative
 }
 
@@ -338,12 +339,13 @@ fn sc_address(p: *Script, b: *ScriptName) -> i64 {
     return ((p.scope.level - b.level) << 32) | b.slot
 }
 
-fn sc_reference(p: *Script, site: *Token) -> *ScriptName {
+fn sc_reference(p: *Script, site: *Token, piped: bool) -> *ScriptName {
     var b = sc_lookup(p, site)
     if b.members != null {
         if !sc_eat(p, ".") { report(site, "expected a member of module ", b.name) }
         b = sc_export(p, b.members, sc_name(p))
     }
+    if b.native != null && site.src.index != null { sc_index_native_use(p, b.native, site, piped) }
     if b.slot < 0 {
         sc_emit(p, site, SC_BUILTIN, b.builtin)
     } else { sc_emit(p, site, SC_LOAD, sc_address(p, b)) }

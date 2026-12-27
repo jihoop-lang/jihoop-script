@@ -168,13 +168,14 @@ fn sc_native_bridge(c: *Compiler, p: *Script, b: *Buffer, f: *ScriptNative) {
         count += 1
         arg = arg.next
     }
+    let ty = function_result(c, func, f.name)
+    if f.name.src.index != null { sc_index_native_result(c, f, func) }
     sc_patch(p, f.pc, (count << 32) | f.id)
     var use = f.calls
     while use != null {
         if use.argc != count { report(use.site, "wrong number of arguments to ", f.name.text) }
         use = use.next
     }
-    let ty = function_result(c, func, f.name)
     if ty != c.unit { append_string(b, "let result = ") }
     append_string(b, f.alias)
     append_string(b, ".")

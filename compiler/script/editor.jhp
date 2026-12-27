@@ -49,6 +49,33 @@ fn sc_index_use(p: *Script, t: *Token, b: *ScriptName) {
     } else { index_reference(t, b.site) }
 }
 
+// The Script parser sees the actual name and pipeline before the native
+// checker resolves the result. Record callbacks and spreads as well as
+// ordinary calls, without changing their arity checks or bytecode.
+struct ScriptNativeUse {
+    site: *Token
+    piped: bool
+    next: *ScriptNativeUse
+}
+
+fn sc_index_native_use(p: *Script, f: *ScriptNative, site: *Token, piped: bool) {
+    let use = alloc_one(ScriptNativeUse, p.mem)
+    use.site = site
+    use.piped = piped
+    use.next = f.uses
+    f.uses = use
+}
+
+fn sc_index_native_result(c: *Compiler, f: *ScriptNative, func: *Function) {
+    index_call(c, f.name, func, false, 0)
+    if f.local_name != f.name { index_call(c, f.local_name, func, false, 0) }
+    var use = f.uses
+    while use != null {
+        index_call(c, use.site, func, use.piped, 0)
+        use = use.next
+    }
+}
+
 fn sc_index_prelude(p: *Script) {
     var i = 0
     while i < p.builtins.count {

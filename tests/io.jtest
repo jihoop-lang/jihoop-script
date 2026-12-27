@@ -329,7 +329,7 @@ jsh.export_var("X", "a\nb")` status 1 stdout "" diagnostic "invalid jsh field"
     test manual "Execute every published example and compare English and Korean source" {
         script """
             // Run the actual manual programs, keeping the examples in both languages
-            // in sync. The last three blocks are a library, its client and a native call.
+            // in sync. Use the same support files as the browser playground.
             fn snippets(path) {
                 let parts = read_text(path).split("```jhps\n")
                 let blocks = []
@@ -341,10 +341,15 @@ jsh.export_var("X", "a\nb")` status 1 stdout "" diagnostic "invalid jsh field"
             let answers = json_parse(read_text("tests/script_examples.json"))
             assert(len(answers) == len(blocks))
             assert(read_text("examples/script/orders.jhps") in blocks)
-            assert(blocks[-3] == read_text("examples/script/scores.jhps"))
-            write_text("{root}/math.jhp", read_text("examples/script/math.jhp"))
+            assert(read_text("examples/script/scores.jhps") in blocks)
+            let prices = read_text("examples/script/prices.jhp")
+            for path in ["docs/script.md", "docs/ko/script.md"] {
+                assert("```jihoop\n" + prices + "```" in read_text(path))
+            }
+            for name in ["math.jhp", "prices.jhp", "scores.jhps"] {
+                write_text("{root}/{name}", read_text("examples/script/{name}"))
+            }
             for i in range(len(blocks)) {
-                if i == len(blocks) - 3 { write_text("{root}/scores.jhps", blocks[i]) }
                 write_text(script, blocks[i])
                 expect([compiler, "run", script, "--", "red", "blue", "red"], 0, answers[i], "")
             }

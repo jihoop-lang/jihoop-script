@@ -196,7 +196,7 @@ fn sc_call(p: *Script, site: *Token, callee: *ScriptName, initial: i64) {
 }
 
 fn sc_pipeline(p: *Script, site: *Token) {
-    let callee = sc_reference(p, site)
+    let callee = sc_reference(p, site, true)
     sc_emit(p, site, SC_SWAP, 0)
     sc_call(p, site, callee, 1)
 }
@@ -273,7 +273,7 @@ fn sc_primary(p: *Script) -> *ScriptName {
     } else if t.kind == TK_NAME && !sc_reserved(t) {
         sc_next(p)
         if sc_eat(p, "=>") { sc_function(p, t, null, t, true) }
-        else { return sc_reference(p, t) }
+        else { return sc_reference(p, t, false) }
     } else { error(t, "expected an expression") }
     return null
 }

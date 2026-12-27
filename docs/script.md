@@ -84,6 +84,10 @@ encoding is UTF-16. Clients can also negotiate UTF-8.
 
 Open [native.jhps](../examples/script/native.jhps) and go to the definition of
 `square` in the pipeline. The editor opens [math.jhp](../examples/script/math.jhp).
+Hover over `square` in Script. The editor shows `fn square(n: i64) -> i64`
+even though the native code leaves out the result type. An alias keeps its
+local name in the signature. In a pipeline, signature help skips the input
+you already passed.
 Change that declaration without saving and the import in the script should
 show an error. Undo to clear the diagnostic. Checks use local dependencies
 and the current buffer contents without executing the script.
@@ -967,20 +971,21 @@ functions can take and return `i64`, `u8` and `bool`. A byte is an integer in
 Script. A value outside 0 to 255 raises an error before the native call.
 A function without a result returns `null` to Script.
 
-Jihoop can infer the result of a native function. Save this as `prices.jhp`.
+Jihoop can infer the result of a native function. This example adds 5 for
+postage on orders under 50. Save it as [prices.jhp](../examples/script/prices.jhp).
 Give each input of a public `fn` you import from Script a concrete type,
 such as `i64` in `total`. The bridge uses that type to check Script values.
-Jihoop can infer the inputs of helpers such as `double` at their native calls.
+Jihoop can infer the inputs of helpers such as `postage` at their native calls.
 
 ```jihoop
-fn double(n) = n * 2
-pub fn total(n: i64) = double(n)
+fn postage(amount) = if amount < 50 { 5 } else { 0 }
+pub fn total(amount: i64) = amount + postage(amount)
 pub def unpaid(paid: Bool) = !paid
 ```
 
 ```jhps
 import "prices.jhp" { total, unpaid }
-println(total(21), unpaid(false))  // 42 true
+println(total(37), unpaid(false))  // 42 true
 ```
 
 In Jihoop 0.19 the final expression of a native block can also become its

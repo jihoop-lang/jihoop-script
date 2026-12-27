@@ -99,6 +99,44 @@ let base = "file://" + tmp + "/"`
         `
     }
 
+    test inferred "Show inferred native results at Script aliases, callbacks and pipelines" {
+        script """
+            let lib = base + "prices.jhp"
+            let uri = base + "orders.jhps"
+            let native = "pub fn adjust(x: i64, y: i64) = x + y"
+            let source = `import "prices.jhp" { adjust as bonus }
+            println("😀", bonus(3, 4))
+            let total = 7 |> bonus(5)
+            let callback = bonus
+            fn local(bonus: int) { bonus }`
+            for mode, start in [["utf-16", 14], ["utf-8", 16]] {
+                let msgs = l.session(bin, [l.opened(lib, native), l.opened(uri, source),
+                    l.query(1, "hover", uri, 1, start), l.query(2, "definition", uri, 1, start),
+                    l.query(3, "signatureHelp", uri, 2, 23), l.query(4, "hover", uri, 3, 17),
+                    l.query(5, "hover", uri, 4, 24), l.query(6, "hover", uri, 0, 34),
+                    l.changed(lib, 2, [{"text": native.replace("+", "<")}]),
+                    l.query(7, "hover", uri, 1, start),
+                    l.changed(uri, 2, [{"text": source.replace("bonus(3, 4)", "bonus(3)")}]),
+                    l.query(8, "signatureHelp", uri, 1, start + 6)], mode)
+                let ds = l.diagnostics(msgs, uri)
+                assert([len(d.diagnostics) for d in ds] == [0, 0, 1], str(ds))
+                assert("wrong number of arguments" in ds[2].diagnostics[0].message)
+                let label = "fn bonus(x: i64, y: i64) -> i64"
+                let hover = l.result(msgs, 1)
+                assert(hover.contents.value == label && hover.range == l.span(1, start, start + 5), str(hover))
+                assert(l.result(msgs, 2) == {"uri": lib, "range": l.span(0, 7, 13)})
+                let help = l.result(msgs, 3)
+                assert(help.activeParameter == 1 && help.signatures[0].label == label, str(help))
+                assert(l.result(msgs, 4).contents.value == label)
+                assert(l.result(msgs, 5).contents.value == "let bonus: int")
+                assert(l.result(msgs, 6).contents.value == label)
+                let changed = "fn bonus(x: i64, y: i64) -> bool"
+                assert(l.result(msgs, 7).contents.value == changed)
+                assert(l.result(msgs, 8).signatures[0].label == changed)
+            }
+            """
+    }
+
     test partial "Help with an unfinished native call and reject a rename that captures a builtin" {
         script `
             let lib = base + "lib.jhp"
