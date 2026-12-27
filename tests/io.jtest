@@ -188,6 +188,16 @@ group repl "Persistent sessions and module state" {
         use runtime
         prelude `import "testing/commands.jhps" { compiler, work, expect }`
     }
+    test expression "Reuse one-line definitions in later REPL submissions" {
+        run "repl" stdin """
+            fn square(n) = n * n
+            square(6)
+            fn total(n, extra = 6) = square(n) + extra
+            total(6)
+            :quit
+            """
+        stdout "36\n42\n" stderr ""
+    }
     test nullable "Retain nullable types and recover from an invalid initializer across submissions" {
         run "repl" stdin """
             var n: int? = null

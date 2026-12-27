@@ -175,9 +175,18 @@ type checks finish before the first store, so `a, b = b, a` swaps the values.
 
 ## Functions and pipelines
 
-A function returns its final expression or the value passed to `return`.
-A trailing semicolon discards the final value. Declare names before use.
-A named function can call itself. Each block has its own scope.
+When a named function needs one expression, put it after `=`. This
+definition works in both Jihoop and Jihoop Script.
+
+```jhps
+fn square(n) = n * n
+println(square(6), square(7))  // 36 49
+```
+
+For several statements, use braces. A block returns its final expression
+or the value passed to `return`. A trailing semicolon inside the block
+discards the final value. Declare names before use. A named function can
+call itself. Each block has its own scope.
 
 ```jhps
 fn counter(start: int) -> fn {
@@ -943,7 +952,7 @@ Save the first file as `scores.jhps` and the second beside it as `main.jhps`.
 
 ```jhps
 let bonus = 2
-pub fn score(n) { n + bonus }
+pub fn score(n) = n + bonus
 ```
 
 ```jhps

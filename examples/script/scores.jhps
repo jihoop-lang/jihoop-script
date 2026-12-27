@@ -1,2 +1,2 @@
 let bonus = 2
-pub fn score(n) { n + bonus }
+pub fn score(n) = n + bonus

@@ -56,6 +56,34 @@ let base = "file://" + tmp + "/"`
             """
     }
 
+    test expression "Keep parameters and nested declarations scoped to expression bodies" {
+        script """
+            let uri = base + "margin.jhps"
+            let source = `fn margin(value: int, cost: int = 2) -> int = value - cost
+            fn outer(base) {
+                fn adjust(x) = margin(x, base)
+                adjust(6)
+            }
+            println(margin(8), outer(4))`
+            let msgs = l.session(bin, [l.opened(uri, source),
+                l.query(1, "hover", uri, 2, 20), l.query(2, "definition", uri, 2, 26),
+                l.query(3, "signatureHelp", uri, 2, 29), l.query(4, "completion", uri, 5, 0),
+                l.query(5, "rename", uri, 3, 6, {"newName": "net"}),
+                l.changed(uri, 2, [{"text": "fn broken(n) ="}])])
+            let ds = l.diagnostics(msgs, uri)
+            assert(ds[0].diagnostics == [] && "expected an expression" in ds[1].diagnostics[0].message)
+            let label = "fn margin(value: int, cost: int = 2) -> int"
+            assert(l.result(msgs, 1).contents.value == label)
+            assert(l.result(msgs, 2).range == l.span(2, 14, 15))
+            let help = l.result(msgs, 3)
+            assert(help.activeParameter == 1 && help.signatures[0].label == label)
+            let names = [c.label for c in l.result(msgs, 4)]
+            assert("margin" in names && !("adjust" in names) && !("cost" in names) && !("x" in names))
+            let edits = l.result(msgs, 5).changes[uri]
+            assert([e.range for e in edits] == [l.span(2, 7, 13), l.span(3, 4, 10)])
+            """
+    }
+
     test modules "Complete public members, follow both import styles and preserve local aliases" {
         script `
             let lib = base + "math.jhps"

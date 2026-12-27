@@ -91,7 +91,12 @@ fn sc_function(p: *Script, site: *Token, name: *ScriptName, single: *Token, arro
         sc_statements(p, true, p.prev)
         sc_expect(p, "}")
     } else {
-        if !arrow { sc_expect(p, "=>") }
+        // Only named declarations accept '='. Keep arrow lambdas and
+        // anonymous fn expressions unambiguous inside argument lists.
+        if !arrow && !sc_eat(p, "=>") {
+            if name == null { error(p.tok, "expected => or a block after fn(...)") }
+            if !sc_eat(p, "=") { error(p.tok, "expected = expression or a block after the function parameters") }
+        }
         sc_expr(p, 0);
     }
     if function.generator {

@@ -169,6 +169,33 @@ group language "Script expressions, names and arguments" {
             assert(format(-0.5, ".0f") == "-0" && format(100, "#.0f") == "100.")
         `
     }
+    test expression "Return one expression from named functions in modules and closures" {
+        write "${tmp}/math.jhps" `pub fn scale(value: int, factor: int = 2) -> int = value * factor
+pub fn power(n) = if n == 0 { 1 } else { 2 * power(n - 1) }
+pub fn pack(item, ...rest) = {"item": item, "rest": rest}
+pub fn squares(n) = (i * i for i in range(n))`
+        write "${tmp}/client.jhps" `import "math.jhps" { scale, power, pack, squares }
+fn multiplier(factor) {
+    fn apply(x) = scale(x, factor)
+    apply
+}
+fn adder(n) = x => x + n
+fn old(x) => x + 1
+let identity = fn(x) => x
+let next = (x) => x + 1
+fn wrong() -> int = "text"
+fn values(n) { yield 42; yield from squares(n) }
+assert(scale(21) == 42 && scale(factor=3, value=14) == 42)
+assert(pack(1, 2, 3) == {"item": 1, "rest": [2, 3]})
+assert([x for x in values(3)] == [42, 0, 1, 4])
+assert(old(identity(40)) == 41 && next(41) == 42)
+assert(try { wrong(); false } catch err { "expected int" in err.message })
+println(multiplier(7)(6), adder(10)(power(5)))`
+        run "check" "--offline" "${tmp}/client.jhps" stdout "" stderr ""
+        run "run" "--offline" "${tmp}/client.jhps" stdout "42 42\n" stderr ""
+        run "build" "--offline" "-O3" "${tmp}/client.jhps" "-o" "${tmp}/client"
+        exec "${tmp}/client" stdout "42 42\n" stderr ""
+    }
     test recursion "Recurse through typed calls and implicit return values" {
         script `
             fn fib(n: int) -> i64 {
