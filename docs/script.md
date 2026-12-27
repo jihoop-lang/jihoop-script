@@ -997,6 +997,17 @@ import "prices.jhp" { total, unpaid }
 println(total(37), unpaid(false))  // 42 true
 ```
 
+The [unpaid orders example](../examples/script/invoices.jhps) uses both functions.
+In the [playground](https://jihoop-lang.github.io/jihoop-script/?example=script/invoices.jhps#playground),
+try changing Robin’s `amount` from 50 to 49 to see the postage rule in action.
+A missing or null `paid` field counts as unpaid. To use your own JSON array,
+pass a file path or use `-` for standard input.
+
+```sh
+jihoop-script examples/script/invoices.jhps
+echo '[{"customer":"Pat","amount":49}]' | jihoop-script examples/script/invoices.jhps -
+```
+
 In Jihoop 0.19 the final expression of a native block can also become its
 result. To keep an older procedure returning `null` to Script, end the
 last call with `;` or declare `-> ()`. A public `def` is callable when

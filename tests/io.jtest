@@ -278,6 +278,18 @@ group examples "Example programs and the bilingual manual" {
         run "examples/script/top.jhps"
             stdin "Straße STRASSE straße\nΟΣ ος" stdout "strasse 3\nοσ 2\n" stderr ""
     }
+    test invoices "Apply native postage rules to unpaid orders from a sample, file or stdin" {
+        run "check" "--offline" "examples/script/invoices.jhps" stdout "" stderr ""
+        run "examples/script/invoices.jhps" stdout "Mina 42\nRobin 50\n" stderr ""
+        run "examples/script/invoices.jhps" "-"
+            stdin `[{"customer":"Pat","amount":49},{"customer":"Jo","amount":50}]`
+            stdout "Pat 54\nJo 50\n" stderr ""
+        run "examples/script/invoices.jhps" "-" stdin `[{"customer":"Pat","amount":0}]`
+            status 1 stdout "" diagnostic "order amount must be positive"
+        write "${tmp}/orders.json" `[{"customer":"Lee","amount":51},{"customer":"Jo","amount":42,"paid":true}]`
+        run "build" "--offline" "-O3" "examples/script/invoices.jhps" "-o" "${tmp}/report"
+        exec "${tmp}/report" "${tmp}/orders.json" stdout "Lee 51\n" stderr ""
+    }
     test orders "Group incomplete orders by city in direct and standalone runs" {
         run "check" "--offline" "examples/script/orders.jhps" stdout "" stderr ""
         run "examples/script/orders.jhps" stdout "{\"서울\":[\"연필\"],\"미정\":[\"-\",\"책\"]}\n" stderr ""

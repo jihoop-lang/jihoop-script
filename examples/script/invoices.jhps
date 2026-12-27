@@ -1,0 +1,21 @@
+import "prices.jhp" { total, unpaid }
+
+fn still_due(order) = unpaid(order?.paid ?? false)
+
+let orders: list = if len(args) == 0 {
+    [
+        {"customer": "Mina", "amount": 37},
+        {"customer": "Alex", "amount": 20, "paid": true},
+        {"customer": "Robin", "amount": 50, "paid": false},
+    ]
+} else if args[0] == "-" {
+    json_parse(read_stdin().decode())
+} else {
+    json_parse(read_text(args[0]))
+}
+
+for order in orders |> filter(still_due) {
+    let amount: int = order.amount
+    assert(amount > 0, "order amount must be positive")
+    println(order.customer, total(amount))
+}

@@ -999,6 +999,17 @@ import "prices.jhp" { total, unpaid }
 println(total(37), unpaid(false))  // 42 true
 ```
 
+[미결제 주문 예제](../../examples/script/invoices.jhps)는 이 두 함수를 함께
+사용합니다. [플레이그라운드](https://jihoop-lang.github.io/jihoop-script/?example=script/invoices.jhps#playground)에서
+Robin의 `amount`를 50에서 49로 바꿔 배송비가 어떻게 달라지는지 확인하세요.
+`paid`가 없거나 `null`이면 미결제로 처리합니다. 로컬에서 실행할 때
+JSON 배열이 담긴 파일의 경로를 넘기거나 `-`로 표준 입력을 읽을 수 있습니다.
+
+```sh
+jihoop-script examples/script/invoices.jhps
+echo '[{"customer":"Pat","amount":49}]' | jihoop-script examples/script/invoices.jhps -
+```
+
 Jihoop 0.19에서는 중괄호 안의 마지막 식도 반환값이 됩니다. 이전 네이티브
 함수가 값을 버리고 Script에 `null`을 돌려주던 동작을 유지하려면 마지막
 호출 뒤에 `;`를 붙이거나 반환 타입을 `-> ()`로 적으세요. 공개된 `def`는
