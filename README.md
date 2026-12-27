@@ -1,5 +1,15 @@
 # Jihoop Script
 
+> **Archived.** For new scripts, build [Jihoop from main](https://github.com/jihoop-lang/jihoop)
+> and run `jihoop file.jhp`. Port `.jhps` programs to typed Jihoop using
+> the [migration guide](https://github.com/jihoop-lang/jihoop/blob/main/docs/script.md).
+> The instructions below describe the last standalone version.
+>
+> **보관된 저장소입니다.** 새 스크립트는 [Jihoop의 main 브랜치](https://github.com/jihoop-lang/jihoop)를
+> 빌드한 뒤 `jihoop file.jhp`로 실행하세요. 기존 `.jhps` 프로그램은
+> [이전 안내](https://github.com/jihoop-lang/jihoop/blob/main/docs/ko/script.md)에 따라
+> 타입이 있는 Jihoop 코드로 옮기세요. 아래 내용은 마지막 독립 버전을 설명합니다.
+
 [The Jihoop Project](https://jihoop-lang.github.io/) · [Contributing](https://github.com/jihoop-lang/.github/blob/main/CONTRIBUTING.md)
 
 A scripting language for data processing and automation. Run `.jhps` files
