@@ -10,15 +10,17 @@ from the first line, try expressions in a REPL, import functions written in
 [English manual](https://jihoop-lang.github.io/jihoop-script/docs/) ·
 [한국어 문서](https://jihoop-lang.github.io/jihoop-script/docs/ko/)
 
-**Jihoop Script 0.4.0** adds [nullable types, optional access and lazy defaults](docs/script.md#missing-values-and-defaults).
-In the [orders example](examples/script/orders.jhps), `order?.items?[0]?.name ?? "-"`
-returns the first product name or `"-"` if the name or item is missing.
+**Jihoop Script 0.5.0** lets you write [one-line functions](docs/script.md#functions-and-pipelines)
+like `fn square(n) = n * n` in both languages. Import a native function
+with an inferred result and hover over its name in Script to see the
+checked signature. The [unpaid orders example](examples/script/invoices.jhps)
+uses [native postage rules and a checked Bool definition](examples/script/prices.jhp).
 
 ## Install
 
 With [jpm](https://github.com/jihoop-lang/jpm) 0.2.0 on Linux x86-64 or ARM64,
 Apple Silicon macOS or Windows x64, run
-`jpm install jihoop-script --tag v0.4.0`. The [release recipe](release.jbuild)
+`jpm install jihoop-script --tag v0.5.0`. The [release recipe](release.jbuild)
 ships the compiler, its matching libraries and the offline manual.
 Use `--source` to build the same version locally with jbuild 0.2.0.
 
@@ -58,6 +60,14 @@ jihoop-script build count.jhps -o count
 ./count red blue red
 ```
 
+Try a function and an order report from the repository root. The first
+command prints `49`. The report reads sample orders by default.
+
+```sh
+jihoop-script -c 'fn square(n) = n * n; println(square(7))'
+jihoop-script examples/script/invoices.jhps
+```
+
 See the [CSV report](examples/script/sales.jhps), [request log analysis](examples/script/logs.jhps)
 and [native calls](examples/script/native.jhps). Existing scripts use
 `jihoop-script` in place of `jihoop`, including in `#!/usr/bin/env jihoop-script`.
@@ -65,7 +75,7 @@ and [native calls](examples/script/native.jhps). Existing scripts use
 ## Build from source
 
 Use [jbuild](https://github.com/jihoop-lang/jbuild) on Linux x86-64 or AArch64 with Git, gzip and standard shell utilities.
-The first build fetches the [pinned Jihoop 0.18.1 sources](compiler/jihoop.lock).
+The first build fetches the [pinned Jihoop 0.19 sources](compiler/jihoop.lock).
 The build uses the seed in that checkout even if an older compiler is on
 `PATH`. Set `JIHOOP` to choose a compatible compiler explicitly. Later builds
 can use the cached sources offline.
