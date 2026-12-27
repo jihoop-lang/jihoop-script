@@ -12,9 +12,9 @@ uses `jihoop-script.exe`. CI cross-compiles the Apple Silicon executable
 on Linux and checks its Mach-O layout and entry point before publishing.
 See [target names](script.md#check-and-build) for standalone builds.
 
-With jpm 0.2.0 on Linux x86-64 or ARM64, Apple Silicon macOS or Windows x64,
+With jpm 0.3.0 on Linux x86-64 or ARM64, Apple Silicon macOS or Windows x64,
 run `jpm install jihoop-script --tag v0.5.0` to install the compiler, libraries
-and offline manual. Add `--source` to build locally with jbuild 0.2.0.
+and offline manual. Add `--source` to build locally with jbuild 0.3.0.
 
 ## Writing scripts
 

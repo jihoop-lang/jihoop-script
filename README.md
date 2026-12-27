@@ -18,11 +18,11 @@ uses [native postage rules and a checked Bool definition](examples/script/prices
 
 ## Install
 
-With [jpm](https://github.com/jihoop-lang/jpm) 0.2.0 on Linux x86-64 or ARM64,
+With [jpm](https://github.com/jihoop-lang/jpm) 0.3.0 on Linux x86-64 or ARM64,
 Apple Silicon macOS or Windows x64, run
 `jpm install jihoop-script --tag v0.5.0`. The [release recipe](release.jbuild)
 ships the compiler, its matching libraries and the offline manual.
-Use `--source` to build the same version locally with jbuild 0.2.0.
+Use `--source` to build the same version locally with jbuild 0.3.0.
 
 On Linux x86-64 or AArch64, install the command, runtime, libraries and
 offline manual in `~/.local`. The installer checks the archive's SHA-256
