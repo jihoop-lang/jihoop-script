@@ -85,6 +85,13 @@ group ffi-errors "Reject invalid native imports before the first call" {
         exec "cp" "tests/bridge.jhp" "${tmp}/"
         cwd "${tmp}"
         env "PATH" ""
+        write "returns.jhp" `pub fn identity(value) = value
+pub struct Internal { private token: i64 }
+pub fn details() = Internal { token: 123 }
+pub fn label() = "hello"
+pub theorem sound(b: Bool) -> b == b by decide`
+        write "refuted.jhp" `pub def flip(b: Bool) = !b
+theorem unchanged(b: Bool) -> flip(b) == b by decide`
         write "broken.jhp" `signature Gauge { fn sample(raw: i64) -> i64 }
 implements Gauge
 pub fn read(raw: i64) -> i64 { raw }`
@@ -94,6 +101,21 @@ pub fn read(raw: i64) -> i64 { raw }`
         run "run" "-c" "${source}" expect
         run "build" "-c" "${source}" "-o" "output" expect
     }
+    case inferred-parameter "Require a concrete native signature at the Script boundary"
+        `import "returns.jhp" { identity }`
+        status 1 diagnostic "Give each input a concrete type"
+    case inferred-field "Preserve field privacy when a native function infers its record result"
+        `import "returns.jhp" { details }`
+        status 1 diagnostic "Script cannot copy private field token"
+    case inferred-string "Reject unsupported native return values before execution"
+        `import "returns.jhp" { label }`
+        status 1 diagnostic "expected i64, u8, bool, a scalar record or no result"
+    case theorem "Keep proofs out of the runtime bridge"
+        `import "returns.jhp" { sound }`
+        status 1 diagnostic "Script imports require an ordinary public function or a public Bool def"
+    case refuted "Check the whole native proof module before importing a Bool definition"
+        `import "refuted.jhp" { flip }`
+        status 1 diagnostic "decide could not close this case"
     case private "Point to the imported function when a later field is private"
         `import "bridge.jhp" { uncalibrated as data }`
         status 1 diagnostic "<command>:1:23: error: Script cannot copy private field offset"

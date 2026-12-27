@@ -188,6 +188,30 @@ group bridge "Native imports, public exports and standalone executables" {
         run "-c" `import "examples/script/math.jhp" { square as 제곱 }; println(제곱(6))` stdout "36\n" stderr ""
         run "-c" `import "examples/script/math.jhp" { square }; println(square(6))` stdout "36\n" stderr ""
     }
+    test inferred "Resolve inferred results after native output helpers and proofs are ready" {
+        write "${tmp}/billing.jhp" `pub struct Receipt { amount: i64, paid: bool }
+fn double(n) = n * 2
+pub def unpaid(paid: Bool) = !paid
+theorem twice(paid: Bool) -> unpaid(unpaid(paid)) == paid by decide
+pub fn total(n: i64) = double(n)
+pub fn receipt(n: u8, due: bool) {
+    let amount = total(n)
+    let paid = unpaid(due)
+    Receipt { amount, paid }
+}
+pub fn show(n: i64) { println("total", n) }
+pub fn discard(n: i64) { total(n); }`
+        write "${tmp}/client.jhps" `import "billing.jhp" { total as price, receipt, show, discard, unpaid }
+let bill = receipt(21, false)
+assert(bill == {"amount": 42, "paid": true})
+assert(map([1, 2, 3], price) == [2, 4, 6])
+assert(unpaid(false) && discard(41) == null)
+assert(show(bill.amount) == null)`
+        run "check" "--offline" "${tmp}/client.jhps" stdout "" stderr ""
+        run "run" "--offline" "${tmp}/client.jhps" stdout "total 42\n" stderr ""
+        run "build" "--offline" "-O3" "${tmp}/client.jhps" "-o" "${tmp}/client"
+        exec "${tmp}/client" stdout "total 42\n" stderr ""
+    }
     test verified "Call a native function whose signed contract is reused in a theorem" {
         write "${tmp}/math.jhp" `pub verified fn larger(x: i64, y: i64) -> i64
     ensures result >= x && result >= y

@@ -132,7 +132,7 @@ println("합계 {합계:,}원")
 글자부터는 숫자를 포함해 `XID_Continue` 문자를 쓸 수 있습니다. 기본적으로
 무시되는 문자(`Default_Ignorable_Code_Point`)는 제외합니다. 대소문자를
 구분하며 유니코드 정규화를 하지 않아 코드 포인트가 다르면 다른 이름입니다.
-네이티브 `.jhp` 파일의 이름 규칙은 기존의 ASCII 범위를 유지합니다.
+네이티브 `.jhp` 파일과 Script의 `.jhps` 파일에 같은 이름 규칙이 적용됩니다.
 
 `let name, price = row`로 여러 값을 한 번에 꺼내거나
 `for i, word in enumerate(args) { println(i, word) }`로 번호와 단어를 함께
@@ -969,6 +969,28 @@ println(adjust(40))
 인자로 받거나 반환할 수 있습니다. Script에서는 바이트를 정수로 다룹니다.
 바이트 인자가 0에서 255 사이를 벗어나면 함수를 호출하기 전에 오류가 납니다.
 반환값이 없는 함수의 결과는 Script에서 `null`입니다.
+
+네이티브 함수의 결과 타입은 Jihoop이 추론할 수 있습니다. 다음 내용을
+`prices.jhp`로 저장하세요. Script에서 직접 가져오는 `total`은 매개변수에
+`i64`를 붙여 허용할 입력을 정합니다. 네이티브 코드 안에서 호출하는
+`double`은 호출할 때마다 타입을 추론할 수 있습니다.
+
+```jihoop
+fn double(n) = n * 2
+pub fn total(n: i64) = double(n)
+pub def unpaid(paid: Bool) = !paid
+```
+
+```jhps
+import "prices.jhp" { total, unpaid }
+println(total(21), unpaid(false))  // 42 true
+```
+
+Jihoop 0.19에서는 중괄호 안의 마지막 식도 반환값이 됩니다. 이전 네이티브
+함수가 값을 버리고 Script에 `null`을 돌려주던 동작을 유지하려면 마지막
+호출 뒤에 `;`를 붙이거나 반환 타입을 `-> ()`로 적으세요. 공개된 `def`는
+입력과 결과가 모두 `Bool`이면 호출할 수 있습니다. 정리와 불투명 정의
+(`opaque`)는 증명에서만 사용합니다.
 
 지원하는 타입으로 선언한 `pub verified fn`도 가져올 수 있습니다. 컴파일러는
 스크립트를 실행하기 전에 네이티브 구현과 해당 모듈의 정리를 검사합니다.

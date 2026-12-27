@@ -130,7 +130,7 @@ println("합계 {합계:,}원")
 A name starts with `_` or a Unicode 18 `XID_Start` character and continues
 with `XID_Continue` characters, including digits. Default-ignorable code
 points are excluded. Names are case-sensitive and keep their exact Unicode
-spelling without normalization. Native `.jhp` identifiers still use ASCII.
+spelling without normalization. Both `.jhp` and `.jhps` use these rules.
 
 Unpack an iterable with `let name, price = row` or
 `for i, word in enumerate(args) { println(i, word) }`. Brackets allow
@@ -966,6 +966,28 @@ The [native example](../examples/script/native.jhps) uses functions from
 functions can take and return `i64`, `u8` and `bool`. A byte is an integer in
 Script. A value outside 0 to 255 raises an error before the native call.
 A function without a result returns `null` to Script.
+
+Jihoop can infer the result of a native function. Save this as `prices.jhp`.
+Give each input of a public `fn` you import from Script a concrete type,
+such as `i64` in `total`. The bridge uses that type to check Script values.
+Jihoop can infer the inputs of helpers such as `double` at their native calls.
+
+```jihoop
+fn double(n) = n * 2
+pub fn total(n: i64) = double(n)
+pub def unpaid(paid: Bool) = !paid
+```
+
+```jhps
+import "prices.jhp" { total, unpaid }
+println(total(21), unpaid(false))  // 42 true
+```
+
+In Jihoop 0.19 the final expression of a native block can also become its
+result. To keep an older procedure returning `null` to Script, end the
+last call with `;` or declare `-> ()`. A public `def` is callable when
+all inputs and the result are `Bool`. Theorems and `opaque` definitions
+stay in proofs.
 
 You can also import a `pub verified fn` with a supported signature.
 The compiler checks the native implementation and any theorems in its

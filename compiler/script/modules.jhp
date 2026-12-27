@@ -20,7 +20,7 @@ fn sc_file(p: *Script, path: *u8, site: *Token) -> *ScriptFile {
         old = old.next
     }
     let file = alloc_one(ScriptFile, p.mem)
-    let s = project_source(p.mem, p.project, path, site)
+    let s = project_source(p.mem, p.project, path, site, id.size_hint)
     file.source = s
     s.identity = id
     file.next = p.files

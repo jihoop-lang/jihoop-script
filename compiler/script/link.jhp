@@ -137,15 +137,20 @@ fn sc_bridge_argument(c: *Compiler, p: *Script, b: *Buffer, call: *Buffer,
     if ty == c.byte_ty { append_string(call, " as u8") }
 }
 
-// Imported signatures are known by the time we reach the root. Generate
-// a checked, direct call for each public function. Never interpolate
+// Generate a checked, direct call for each public function. Never interpolate
 // user-provided file paths, string literals or bytecode into Jihoop source.
 fn sc_native_bridge(c: *Compiler, p: *Script, b: *Buffer, f: *ScriptNative) {
     let g = exported_name(f.target, f.name).global
-    if g == null || g.func == null || is_template(g.func) {
-        error(f.name, "Script imports require an ordinary public function")
+    if g != null && g.logic != null && spelled(g.definition.keyword, "def") {
+        runtime_def(c, g, f.name);
+    }
+    if g == null || g.func == null {
+        error(f.name, "Script imports require an ordinary public function or a public Bool def")
     }
     let func = g.func
+    if is_template(func) {
+        error(f.name, "Script imports require an ordinary public function. Give each input a concrete type, for example x: i64")
+    }
     if f.name.src.index != null {
         index_reference(f.name, g.token)
         index_reference(f.local_name, g.token)
@@ -169,20 +174,40 @@ fn sc_native_bridge(c: *Compiler, p: *Script, b: *Buffer, f: *ScriptNative) {
         if use.argc != count { report(use.site, "wrong number of arguments to ", f.name.text) }
         use = use.next
     }
-    if func.result != c.unit { append_string(b, "let result = ") }
+    let ty = function_result(c, func, f.name)
+    if ty != c.unit { append_string(b, "let result = ") }
     append_string(b, f.alias)
     append_string(b, ".")
     append_string(b, f.name.text)
     append_string(b, "(")
     append(b, call.data, call.len)
     append_string(b, ")\n")
-    let ty = func.result
     if ty == c.int_ty || ty == c.byte_ty { append_string(b, "return rt.number(result)\n") }
     else if ty == c.bool_ty { append_string(b, "return rt.boolean(result)\n") }
     else if ty == c.unit { append_string(b, "return rt.none()\n") }
     else if ty.kind == TY_RECORD { sc_record_result(c, p, b, f, ty) }
     else { error(f.name, "expected i64, u8, bool, a scalar record or no result in Script import") }
     append_string(b, "}\n")
+}
+
+// Declare the real entry point first. The native driver now sets up
+// print/println, startup code and the proof kernel before a bridge can
+// request the result type of an imported function with an inferred body.
+fn sc_entry(c: *Compiler, p: *Script) {
+    let b = buffer(c.mem)
+    append_string(b, "fn main(argc: i64, argv: **u8) -> i64 {\n")
+    append_string(b, "rt.run(\"code\", ")
+    append_int(b, p.code.len)
+    append_string(b, ", \"pool\", ")
+    append_int(b, p.scope.slots)
+    append_string(b, ", argc, argv, \"signatures\", bridge)\n}\n")
+    let s = sc_memory(c.mem, "<Jihoop Script>", as_c_string(b))
+    s.scope = c.src.root
+    while true {
+        let t = lex(c.mem, s)
+        append_token(s.scope, t)
+        if t.kind == TK_EOF { break }
+    }
 }
 
 fn sc_wrapper(c: *Compiler, p: *Script) {
@@ -193,16 +218,28 @@ fn sc_wrapper(c: *Compiler, p: *Script) {
         sc_native_bridge(c, p, b, f)
         f = f.next
     }
-    append_string(b, "return rt.none()\n}\nfn main(argc: i64, argv: **u8) -> i64 {\n")
-    append_string(b, "rt.run(\"code\", ")
-    append_int(b, p.code.len)
-    append_string(b, ", \"pool\", ")
-    append_int(b, p.scope.slots)
-    append_string(b, ", argc, argv, \"signatures\", bridge)\n}\n")
+    append_string(b, "return rt.none()\n}\n")
+    // Like link_runtime, parse the generated function in the compiler's
+    // own scope and add it to the ordinary lowering and verification pass.
     let s = sc_memory(c.mem, "<Jihoop Script>", as_c_string(b))
     s.scope = c.src.root
+    var link = &c.tok
     while true {
         let t = lex(c.mem, s)
+        *link = t
+        if t.kind == TK_EOF { break }
+        link = &t.next
+    }
+    let items = c.items
+    c.items = null
+    collect(c)
+    signatures(c)
+    c.items.next = items
+
+    // Native argument counts patch the bytecode and returned records add
+    // field names to the pool. Only now are both entry literals final.
+    var t = c.src.root.head
+    while t.kind != TK_EOF {
         if t.kind == TK_STR && equal(t.text, "signatures") {
             t.text = bi.layout(c.mem, &p.builtins)
             t.size = length(t.text)
@@ -213,8 +250,7 @@ fn sc_wrapper(c: *Compiler, p: *Script) {
             t.text = as_c_string(bytes)
             t.size = bytes.len
         }
-        append_token(s.scope, t)
-        if t.kind == TK_EOF { break }
+        t = t.next
     }
 }
 

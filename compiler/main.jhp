@@ -65,8 +65,10 @@ fn sc_compile(a: *Arena, opt: *Options, p: *Script, check_only: bool) -> *Compil
     let c = compiler(a, sc_input(a, opt, p))
     c.cubical = &opt.cubical
     let imports = declare_imports(c)
+    sc_entry(c, p)
+    declare(c, imports, check_only, opt.library)
     sc_wrapper(c, p)
-    return finish_compile(c, opt, imports, check_only)
+    return finish_declarations(c, opt)
 }
 
 fn invalid() -> i64 {
